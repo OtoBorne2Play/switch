@@ -33,7 +33,7 @@ main{position:fixed;inset:0;padding:calc(122px + env(safe-area-inset-top)) 20px 
 h1{margin:0;font-weight:400;font-size:clamp(52px,17vw,92px);line-height:.95}
 #home p{margin:8px 0 0;font-size:20px;text-wrap:balance}
 
-#go{flex:0 1 270px;min-height:150px;aspect-ratio:4/5;padding:0;border:0;border-radius:30px;background:var(--plate);box-shadow:0 10px 0 #0004;cursor:pointer;position:relative}
+#go{flex:0 1 270px;min-height:110px;aspect-ratio:4/5;padding:0;border:0;border-radius:30px;background:var(--plate);box-shadow:0 10px 0 #0004;cursor:pointer;position:relative}
 #go i{position:absolute;inset:15% 22%;border-radius:18px;overflow:hidden;display:grid;grid-template-rows:1fr 1fr;font-style:normal;box-shadow:0 0 0 6px #d9c6a4;background:#fff;color:var(--ink);font-size:30px;place-items:center;transition:transform .12s}
 #go i b{font-weight:400;width:100%;height:100%;display:grid;place-items:center}
 #go b:first-child{background:#fff;box-shadow:inset 0 10px 0 #fff}
@@ -68,11 +68,23 @@ h1{margin:0;font-weight:400;font-size:clamp(52px,17vw,92px);line-height:.95}
 .reveal button{opacity:.22}.reveal .ok{opacity:1}
 .grid button.done{opacity:.25}
 #arrow{width:min(62cqw,75cqh);filter:drop-shadow(0 8px 0 var(--ink))}
+/* twists */
+.noir.hide{--wall:var(--night)!important;color:var(--plate)}
+.noir.hide .grid{opacity:.07}
+.noir.hide #time i{background:var(--plate)}
+.oubli.hide #ask{color:transparent;position:relative}
+.oubli.hide #ask::after{content:"?";position:absolute;color:var(--ink);font-size:1.5em}
+.bouge .grid{scale:.74;animation:turn 7s linear infinite}
+.bouge .grid button{animation:turn 7s linear infinite reverse}
+@keyframes turn{to{rotate:360deg}}
+#taps{font-size:min(60cqw,60cqh);line-height:1;color:#fff;filter:drop-shadow(0 8px 0 var(--ink))}
+.bit{position:fixed;left:0;top:0;width:16px;height:16px;margin:-8px;border-radius:4px;pointer-events:none;z-index:2}
+#share{border:0;cursor:pointer;min-height:46px;padding:0 22px;border-radius:14px;background:var(--plate);color:var(--ink)}
 .oops{animation:oops .25s}
 @keyframes oops{25%{translate:-10px}75%{translate:10px}}
-@media (prefers-reduced-motion:reduce){.oops{animation:none}body,#go i{transition:none}}
+@media (prefers-reduced-motion:reduce){.bouge .grid,.bouge .grid button{animation:none}.oops{animation:none}body,#go i{transition:none}}
 body.calm{transition:background-color .6s}.calm .oops{animation:none}
-@media (max-height:560px){main{padding-top:calc(70px + env(safe-area-inset-top))}.bulbs{scale:.6;transform-origin:top}.opts hr{display:none}#ask{min-height:0;font-size:32px}h1{font-size:44px}#home{gap:6px}#go{min-height:110px}}
+@media (max-height:560px){main{padding-top:calc(70px + env(safe-area-inset-top))}.bulbs{scale:.6;transform-origin:top}.opts hr{display:none}#ask{min-height:0;font-size:32px}h1{font-size:44px}#home{gap:6px}#go{min-height:80px}}
 </style>
 </head>
 <body>
@@ -81,6 +93,7 @@ body.calm{transition:background-color .6s}.calm .oops{animation:none}
 <main id="home">
   <div aria-live="polite"><h1 id="title">Switch</h1><p id="msg">La règle change tout le temps.</p></div>
   <button id="go" aria-label="Jouer"><i aria-hidden="true"><b>I</b><b>O</b></i></button>
+  <button id="share" hidden></button>
   <fieldset class="opts" id="opts" aria-label="Réglages">
     <label><input type="radio" name="mode" value="libre" checked><span>Partie libre</span></label>
     <label><input type="radio" name="mode" value="jour"><span>Défi du jour</span></label>
@@ -122,11 +135,29 @@ function tone(freq, to = freq, len = .12, type = 'triangle') {
   o.start(t); o.stop(t + len);
 }
 const buzz = p => { if (!$('calm').checked) navigator.vibrate?.(p); };
+
+// --- éclats
+let finger = [innerWidth / 2, innerHeight / 2];
+const still = matchMedia('(prefers-reduced-motion:reduce)');
+function burst([x, y], colors, n = 12, reach = 110) {
+  if (still.matches || $('calm').checked) return;
+  for (let i = 0; i < n; i++) {
+    const b = document.createElement('i'), a = (i + Math.random()) / n * 2 * Math.PI, d = reach * (.5 + Math.random() / 2);
+    b.className = 'bit';
+    b.style.background = colors[i % colors.length];
+    document.body.append(b);
+    b.animate([
+      { transform: `translate(${x}px,${y}px)` },
+      { transform: `translate(${x + Math.cos(a) * d}px,${y + Math.sin(a) * d + 40}px) rotate(${a * 200}deg) scale(0)` },
+    ], { duration: 450, easing: 'cubic-bezier(.1,.7,.4,1)' }).onfinish = () => b.remove();
+  }
+}
+const CONFETTI = Object.values(COLORS).map(c => c.hex);
 const SCALE = [0, 2, 4, 7, 9, 12, 14, 16, 19, 21, 24];
 
 // --- partie
 let g = null;        // partie en cours, null sinon
-let round, timer, shownAt = 0, locked = true, hits = 0;
+let round, timer, hideTimer, shownAt = 0, locked = true, hits = 0;
 
 const today = () => { const d = new Date(); return d.getFullYear() * 1e4 + (d.getMonth() + 1) * 100 + d.getDate(); };
 const bestKey = (mode, day, calm) => 'best:' + mode + (mode === 'jour' ? day : '') + (calm ? ':calme' : '');
@@ -140,6 +171,7 @@ function bulbs(n) {
 
 function start() {
   const day = today(), m = mode(), calm = $('calm').checked;
+  $('share').hidden = true;
   g = { mode: m, day, calm, seed: m === 'jour' ? day : Math.random() * 2 ** 31 | 0, n: 0, score: 0, combo: 0, lives: LIVES, prev: null };
 }
 
@@ -147,18 +179,19 @@ function next() {
   round = makeRound(g.n, g.seed, g.prev);
   hits = 0;
   $('home').hidden = true; $('play').hidden = false; $('opts').hidden = false;
-  document.body.className = 'lit' + (g.calm ? ' calm' : '');
+  document.body.className = 'lit' + (g.calm ? ' calm' : '') + (round.twist === 'bouge' && g.calm ? '' : ' ' + (round.twist ?? ''));
   document.body.style.setProperty('--wall', WALLS[(g.calm ? Math.floor(g.n / 10) : g.n) % WALLS.length]);
   bulbs(g.lives);
   $('score').textContent = g.score;
   $('mult').textContent = multiplier(g.combo) > 1 ? '×' + multiplier(g.combo) : '';
   $('ask').textContent = round.ask;
   $('stage').className = '';
-  $('stage').innerHTML = round.mode === 'swipe' ? arrow(round.arrow) : grid(round.items);
+  $('stage').innerHTML = round.mode === 'bonus' ? '<div id="taps">0</div>' : round.mode === 'swipe' ? arrow(round.arrow) : grid(round.items);
   const ms = duration(g.n, round, g.calm);
   $('time').innerHTML = `<i style="animation-duration:${ms}ms"></i>`;
   clearTimeout(timer);
-  timer = setTimeout(() => round.mode === 'wait' ? win() : fail('Trop tard'), ms);
+  timer = setTimeout(() => round.mode === 'bonus' ? endBonus() : round.mode === 'wait' ? win() : fail('Trop tard'), ms);
+  hideTimer = setTimeout(() => document.body.classList.add('hide'), Math.max(650, ms * .45));
   shownAt = performance.now(); locked = false;
 }
 
@@ -174,18 +207,41 @@ function grid(items) {
   }).join('') + '</div>';
 }
 
+function stop() {
+  locked = true; clearTimeout(timer); clearTimeout(hideTimer);
+  document.body.classList.remove('hide');
+}
+
 function win() {
-  locked = true; clearTimeout(timer);
+  stop();
+  if (round.mode !== 'wait') burst(finger, CONFETTI);
   g.score += 10 * multiplier(g.combo++);
   tone(330 * 2 ** (SCALE[Math.min(g.combo, SCALE.length) - 1] / 12));
   buzz(12);
   advance(110);
 }
 
+function endBonus() { // le temps mort laisse les doigts s'arrêter avant le défi suivant
+  stop();
+  g.score += hits * 5;
+  $('score').textContent = g.score;
+  $('ask').textContent = `+${hits * 5}`;
+  tone(440, 880, .3);
+  advance(1000);
+}
+function bonusTap() {
+  if (locked || round.mode !== 'bonus' || performance.now() - shownAt < 120) return;
+  $('taps').textContent = ++hits;
+  tone(330 * 2 ** (SCALE[hits % SCALE.length] / 12), undefined, .08); buzz(8);
+  burst(finger, CONFETTI, 6, 80);
+}
+
 function fail(why) {
-  locked = true; clearTimeout(timer);
+  stop();
   g.combo = 0; g.lives--;
   bulbs(g.lives);
+  const lost = $('bulbs').children[g.lives].getBoundingClientRect();
+  burst([lost.x + lost.width / 2, lost.bottom - 20], ['#fff6c2', '#fff'], 14, 90);
   $('ask').textContent = why;
   $('time').innerHTML = '';
   $('stage').className = 'oops' + (round.mode === 'tap' ? ' reveal' : ''); // montre la bonne réponse
@@ -200,7 +256,7 @@ function advance(ms) {
 }
 
 function lightsOff(title, msg) {
-  locked = true; clearTimeout(timer);
+  stop();
   $('play').hidden = true; $('home').hidden = false;
   document.body.className = '';
   document.body.style.removeProperty('--wall');
@@ -217,11 +273,23 @@ function over() {
   lightsOff(g.score, record ? `Nouveau ${label} !` : `Ton ${label} : ${best}`);
   if (record) [0, 4, 7, 12].forEach((s, i) => setTimeout(tone, i * 90, 440 * 2 ** (s / 12)));
   $('go').ariaLabel = 'Rejouer';
+  const text = `${g.score} ${g.mode === 'jour' ? 'au défi du jour de' : 'points à'} Switch. Tu fais mieux ?`;
+  $('share').textContent = 'Partager mon score'; $('share').hidden = false;
+  $('share').onclick = () => share(text);
   g = null;
+}
+
+async function share(text) {
+  const url = location.origin + location.pathname;
+  try { if (navigator.share) return await navigator.share({ text, url }); }
+  catch (e) { if (e.name === 'AbortError') return; }
+  try { await navigator.clipboard.writeText(`${text} ${url}`); $('share').textContent = 'Copié, colle-le où tu veux'; }
+  catch { $('share').textContent = 'Le navigateur bloque le partage'; }
 }
 
 function showBest() {
   if (g) return;
+  $('share').hidden = true;
   const best = store.get(bestKey(mode(), today(), $('calm').checked), 0);
   $('title').textContent = 'Switch';
   $('msg').textContent = best ? `Ton record${mode() === 'jour' ? ' du jour' : ''} : ${best}`
@@ -258,7 +326,8 @@ function swipe(dir) {
 
 let from = null;
 $('play').addEventListener('pointerdown', e => {
-  from = [e.clientX, e.clientY];
+  from = finger = [e.clientX, e.clientY];
+  bonusTap();
   const b = e.target.closest('button');
   if (b) hit(b);
 });
@@ -267,7 +336,7 @@ $('play').addEventListener('pointermove', e => {
   if (!from) return;
   const x = e.clientX - from[0], y = e.clientY - from[1];
   if (Math.hypot(x, y) < 32) return;
-  from = null;
+  from = null; finger = [e.clientX, e.clientY];
   swipe(Math.abs(x) > Math.abs(y) ? (x > 0 ? 'droite' : 'gauche') : (y > 0 ? 'bas' : 'haut'));
 });
 for (const t of ['pointerup', 'pointercancel']) addEventListener(t, () => from = null);
@@ -276,6 +345,7 @@ $('stage').addEventListener('click', e => { const b = e.target.closest('button')
 addEventListener('keydown', e => {
   const d = { ArrowUp: 'haut', ArrowRight: 'droite', ArrowDown: 'bas', ArrowLeft: 'gauche' }[e.key];
   if (d && !e.repeat) swipe(d);
+  if ((e.key === ' ' || e.key === 'Enter') && !e.repeat) bonusTap();
 });
 addEventListener('contextmenu', e => { if (g) e.preventDefault(); });
 

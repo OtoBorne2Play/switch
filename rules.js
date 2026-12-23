@@ -89,15 +89,28 @@ export const TYPES = {
 };
 const ORDER = Object.keys(TYPES);
 
+// Les twists se posent par-dessus une règle déjà connue : { à partir du tour, défis compatibles }
+export const TWISTS = {
+  noir: { from: 6, fits: r => r.mode === 'tap' },                       // la lumière s'éteint
+  oubli: { from: 11, fits: () => true },                                // la consigne s'efface
+  bouge: { from: 15, fits: r => r.mode === 'tap' || r.mode === 'seq' }, // les boutons tournent
+};
+const BONUS_EVERY = 15; // tours 10, 25, 40… : jamais sur l'arrivée d'une nouvelle règle
+
 export function makeRound(n, seed, prev) {
   const r = rand((seed + Math.imul(n + 1, 0x9e3779b1)) | 0);
+  if (n % BONUS_EVERY === 10) return { type: 'bonus', mode: 'bonus', items: [], ask: 'Tape partout !' };
   const open = 4 + Math.floor(n / 3); // une nouvelle règle tous les 3 tours, jouée tout de suite
-  const type = n > 0 && n % 3 === 0 && open <= ORDER.length
+  const isNew = n > 0 && n % 3 === 0 && open <= ORDER.length;
+  const type = isNew
     ? ORDER[open - 1]
     : pick(r, ORDER.slice(0, open).filter(t => t !== prev));
-  return { type, mode: 'tap', time: 1, items: [], ...TYPES[type](r) };
+  const round = { type, mode: 'tap', time: 1, items: [], ...TYPES[type](r) };
+  const fits = Object.keys(TWISTS).filter(t => n >= TWISTS[t].from && TWISTS[t].fits(round));
+  if (!isNew && fits.length && r() < (n < 24 ? .4 : .6)) round.twist = pick(r, fits);
+  return round;
 }
 
-export const duration = (n, round, calm) =>
+export const duration = (n, round, calm) => round.mode === 'bonus' ? 3000 :
   Math.max(1200, 3400 * .97 ** n) * round.time * (calm && round.mode !== 'wait' ? 1.6 : 1);
 export const multiplier = combo => Math.min(5, 1 + Math.floor(combo / 5));
