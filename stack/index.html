@@ -1,0 +1,286 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Stack Rush</title>
+<meta name="description" content="Empile les étages d'un gâteau sans fin. Un tap, une part coupée, encore une. Sans pub.">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#8fd0d4">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<style>
+@font-face{font-family:Sansita;src:url(font.woff2) format("woff2");font-display:swap}
+:root{color-scheme:light;--ink:#4a1526;--cream:#fff8ec;--cherry:#d3163f}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+[hidden]{display:none!important}
+html,body{height:100%;margin:0;overflow:hidden;overscroll-behavior:none}
+body{background:#8fd0d4;color:var(--ink);font:20px/1.3 Sansita,Georgia,serif;user-select:none;-webkit-user-select:none}
+body.dark{color:var(--cream)}
+button,input{font:inherit;color:inherit}
+canvas{position:fixed;inset:0;width:100%;height:100%}
+#stage{position:fixed;inset:0;width:100%;border:0;background:none;touch-action:none;cursor:pointer}
+#stage:focus-visible{outline:4px solid currentColor;outline-offset:-8px}
+#top{position:fixed;inset:calc(28px + env(safe-area-inset-top)) 16px auto;text-align:center;pointer-events:none}
+h1{margin:0;font-weight:400;font-size:clamp(60px,19vw,104px);line-height:.95}
+#msg{margin:8px 0 0;font-size:23px;min-height:1.3em;text-wrap:balance}
+#opts{position:fixed;inset:auto 12px calc(18px + env(safe-area-inset-bottom));display:flex;flex-wrap:wrap;justify-content:center;gap:10px}
+#opts label{position:relative;cursor:pointer}
+#opts input{position:absolute;inset:0;opacity:0;margin:0;cursor:pointer}
+#opts span,#share{display:flex;align-items:center;min-height:48px;padding:0 20px;border:0;border-radius:24px;background:var(--cream);color:var(--ink);font-size:18px;cursor:pointer}
+#opts input:not(:checked)+span{background:#4a1526b0;color:var(--cream)}
+#opts input:focus-visible+span,#share:focus-visible{outline:4px solid var(--ink);outline-offset:3px}
+#share{background:var(--cherry);color:#fff}
+</style>
+</head>
+<body>
+<canvas id="c" aria-hidden="true"></canvas>
+<button id="stage" aria-label="Jouer"></button>
+<div id="top"><h1 id="title">Stack Rush</h1><p id="msg" aria-live="polite"></p></div>
+<div id="opts">
+  <button id="share" hidden></button>
+  <label><input type="checkbox" id="sound"><span>Son</span></label>
+  <label><input type="checkbox" id="calm"><span>Mode calme</span></label>
+</div>
+
+<script type="module">
+import { drop, speed, EVENTS, MAX, HEIGHT } from './rules.js';
+const $ = id => document.getElementById(id);
+const store = {
+  get(k, d) { try { return JSON.parse(localStorage.getItem('stack:' + k)) ?? d; } catch { return d; } },
+  set(k, v) { try { localStorage.setItem('stack:' + k, JSON.stringify(v)); } catch { /* stockage bloqué : on joue sans record */ } },
+};
+let ac;
+function tone(freq, to = freq, len = .14, type = 'triangle') {
+  if (!$('sound').checked || !ac) return;
+  const o = ac.createOscillator(), v = ac.createGain(), t = ac.currentTime;
+  o.type = type;
+  o.frequency.setValueAtTime(freq, t); o.frequency.exponentialRampToValueAtTime(to, t + len);
+  v.gain.setValueAtTime(.2, t); v.gain.exponentialRampToValueAtTime(.001, t + len);
+  o.connect(v).connect(ac.destination); o.start(t); o.stop(t + len);
+}
+const buzz = p => { if (!$('calm').checked) navigator.vibrate?.(p); };
+const SCALE = [0, 2, 4, 5, 7, 9, 11, 12, 14, 16, 17, 19, 21, 23, 24];
+
+// --- partie
+let state = 'home'; // home, play, pause, over
+let floors, m, streak, event, eventLeft, calm, falling = [], rings = [], overAt = 0, msgTimer;
+const score = () => floors.length - 1;
+const bestKey = () => 'best' + ($('calm').checked ? ':calme' : '');
+
+function say(text, ms) {
+  clearTimeout(msgTimer);
+  $('msg').textContent = text;
+  if (ms) msgTimer = setTimeout(() => $('msg').textContent = '', ms);
+}
+function reset() {
+  floors = [{ x: 0, w: MAX, f: 0 }];
+  streak = 0; event = null; eventLeft = 0; falling = []; rings = [];
+  calm = $('calm').checked;
+}
+function spawn() {
+  const n = score();
+  if (eventLeft && !--eventLeft) event = null;
+  if (n % 10 === 8) {
+    event = Object.keys(EVENTS)[Math.floor(Math.random() * 3)];
+    eventLeft = EVENTS[event][1];
+    say(EVENTS[event][0], 1600); tone(500, 1000, .2, 'square');
+  }
+  const dir = n % 2 ? -1 : 1;
+  m = { x: -dir * 175, w: floors.at(-1).w, dir, f: n + 1 };
+}
+function play() {
+  try { ac ??= new AudioContext(); ac.resume(); } catch { /* pas de son */ }
+  if (state !== 'pause') { reset(); spawn(); }
+  state = 'play';
+  $('opts').hidden = true; $('share').hidden = true;
+  $('stage').ariaLabel = 'Poser l’étage';
+  $('title').textContent = score(); say('');
+}
+function place() {
+  const top = floors.at(-1), y = floors.length * HEIGHT, gift = event === 'cadeau';
+  const r = drop(top, m, { streak, gift, tol: calm ? 9 : 5 });
+  if (!r) return over();
+  floors.push({ x: r.x, w: r.w, f: m.f });
+  if (r.cut) {
+    streak = 0;
+    falling.push({ ...r.cut, y, f: m.f, vx: r.cut.side * 60, vy: 40, a: 0, va: r.cut.side * 2.5 });
+    tone(210, 120, .1); buzz(12);
+  } else {
+    streak++;
+    rings.push({ x: r.x, w: r.w, y, t: 0 });
+    tone(330 * 2 ** (SCALE[Math.min(streak, SCALE.length) - 1] / 12), undefined, .25); buzz([10, 30, 10]);
+    if (!gift) say(streak >= 3 ? 'Parfait, il s’élargit !' : 'Parfait !', 900);
+  }
+  $('title').textContent = score();
+  spawn();
+}
+function over() {
+  state = 'over'; overAt = performance.now();
+  falling.push({ ...m, y: floors.length * HEIGHT, vx: m.dir * 40, vy: 0, a: 0, va: m.dir * 1.5 });
+  m = null;
+  tone(200, 60, .45, 'sawtooth'); buzz([40, 40, 60]);
+  const s = score(), best = store.get(bestKey(), 0);
+  if (s > best) store.set(bestKey(), s);
+  say(s > best ? 'Nouveau record ! Tape pour rejouer' : `Ton record : ${best}. Tape pour rejouer`);
+  $('stage').ariaLabel = 'Rejouer';
+  $('opts').hidden = false; $('share').hidden = false;
+  $('share').textContent = 'Partager';
+  $('share').onclick = () => share(`Mon gâteau fait ${s} étage${s > 1 ? 's' : ''} à Stack Rush. Tu fais mieux ?`);
+}
+async function share(text) {
+  const url = location.origin + location.pathname;
+  try { if (navigator.share) return await navigator.share({ text, url }); }
+  catch (e) { if (e.name === 'AbortError') return; }
+  try { await navigator.clipboard.writeText(`${text} ${url}`); $('share').textContent = 'Copié !'; }
+  catch { $('share').textContent = 'Partage bloqué'; }
+}
+function act() {
+  if (state === 'play') place();
+  else if (state !== 'over' || performance.now() - overAt > 700) play(); // un tap en retard ne relance pas
+}
+$('stage').addEventListener('pointerdown', act);
+$('stage').addEventListener('click', e => { if (e.detail === 0) act(); }); // clavier, lecteur d'écran
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden && state === 'play') { state = 'pause'; $('title').textContent = 'Pause'; say('Tape pour reprendre'); }
+});
+
+// --- dessin (y vers le haut, 0 = plat à gâteau)
+const ctx = $('c').getContext('2d');
+let W, H, S0, s, cam = 0;
+function size() {
+  const d = Math.min(devicePixelRatio, 2);
+  W = innerWidth; H = innerHeight; S0 = Math.min(W, 520, H * .75) / 360; s = S0;
+  $('c').width = W * d; $('c').height = H * d; ctx.setTransform(d, 0, 0, d, 0, 0);
+}
+addEventListener('resize', size); size();
+const X = x => W / 2 + x * s, Y = y => H * .8 - (y - cam) * s;
+const rnd = i => { const v = Math.sin(i * 127.1 + 3.7) * 43758.5453; return v - Math.floor(v); };
+
+const CAKES = [ // génoise, crème, garniture
+  ['#f0b65e', '#fff8ec', '#d3163f'], ['#7a3b22', '#ffc2d4', '#fff8ec'], ['#f59bb4', '#fff8ec', '#8c1d3d'],
+  ['#a9c65b', '#fff3b8', '#4f7a2b'], ['#d3163f', '#fff8ec', '#ffd23c'], ['#8d6bd1', '#e9dcff', '#4a1f8f'],
+];
+const SKY = [[0, [143, 208, 212]], [300, [143, 208, 212]], [420, [94, 184, 238]], [750, [255, 164, 128]], [1080, [58, 60, 140]], [1500, [22, 20, 60]]];
+function sky(y) {
+  let i = 1; while (i < SKY.length - 1 && SKY[i][0] < y) i++;
+  const [a, p] = SKY[i - 1], [b, q] = SKY[i], t = Math.max(0, Math.min(1, (y - a) / (b - a)));
+  return `rgb(${p.map((v, k) => Math.round(v + (q[k] - v) * t))})`;
+}
+const box = (x, y, w, h, r) => { ctx.beginPath(); ctx.roundRect(x, y, w, h, r); };
+const disc = (x, y, r) => { ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill(); };
+
+function slab(x, w, f) { // origine = centre de l'étage
+  const [sponge, cream, dot] = CAKES[f % CAKES.length], h = HEIGHT;
+  ctx.save();
+  box(-w / 2, -h / 2, w, h, Math.min(6, w / 2)); ctx.clip();
+  ctx.fillStyle = sponge; ctx.fillRect(-w / 2, -h / 2, w, h);
+  ctx.fillStyle = '#0002'; ctx.fillRect(-w / 2, h / 2 - 5, w, 5);
+  // motifs calés sur le monde : la découpe tombe au bon endroit
+  ctx.fillStyle = dot;
+  for (let i = Math.floor((x - w / 2) / 24); i * 24 < x + w / 2 + 6; i++) disc(i * 24 - x + rnd(i + f * 9) * 10, 5 + rnd(i * 3 + f) * 4, 2.6);
+  ctx.fillStyle = cream; ctx.fillRect(-w / 2, -h / 2, w, 9);
+  for (let i = Math.floor((x - w / 2) / 18); i * 18 < x + w / 2 + 9; i++) { const l = rnd(i * 7 + f) * 6; box(i * 18 - x - 8, -h / 2, 16, 13 + l, 8); ctx.fill(); }
+  ctx.restore();
+}
+function floor(o, y) { ctx.save(); ctx.translate(X(o.x), Y(y + HEIGHT / 2)); ctx.scale(s, s); ctx.rotate(o.a || 0); slab(o.x, o.w, o.f); ctx.restore(); }
+
+function scenery() {
+  const low = cam - H * .2 / s, high = cam + H * .8 / s, half = W / 2 / s;
+  const g = ctx.createLinearGradient(0, 0, 0, H);
+  for (let i = 0; i <= 6; i++) g.addColorStop(i / 6, sky(high + (low - high) * i / 6));
+  ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+  if (low < 330) { // cuisine : carrelage, puis étagère
+    ctx.strokeStyle = '#ffffff70'; ctx.lineWidth = 2 * s; ctx.beginPath();
+    for (let y = 0; y < 330; y += 44) { ctx.moveTo(0, Y(y)); ctx.lineTo(W, Y(y)); }
+    for (let x = 22 - Math.ceil(half / 44) * 44; x < half; x += 44) { ctx.moveTo(X(x), Y(0)); ctx.lineTo(X(x), Y(308)); }
+    ctx.stroke();
+    ctx.fillStyle = CAKES[0][1]; ctx.fillRect(0, Y(318), W, 14 * s);
+  }
+  for (let i = 0; i < 9; i++) { // nuages
+    const x = (rnd(i) * 2 - 1) * Math.max(190, half), y = 390 + i * 75, r = 13 + rnd(i + 40) * 12;
+    ctx.fillStyle = '#ffffffc8';
+    for (const [a, b, c] of [[-1.3, 0, .8], [0, .45, 1.15], [1.3, 0, .85], [0, -.15, 1]]) disc(X(x + a * r), Y(y + b * r), c * r * s);
+  }
+  ctx.fillStyle = '#fff3b8';
+  if (high > 950) for (let i = 0; i < 150; i++) { // étoiles : le motif se répète tous les 1200
+    const x = (rnd(i + 90) * 2 - 1) * Math.max(190, half), base = 1000 + rnd(i + 300) * 1200;
+    for (let y = base + Math.max(0, Math.floor((low - base) / 1200)) * 1200; y < high; y += 1200) if (y > low) disc(X(x), Y(y), Math.max(.8, (1 + rnd(i) * 1.6) * s));
+  }
+  disc(X(105), Y(1230), 38 * s);
+  ctx.fillStyle = '#ff8fab'; disc(X(-110), Y(1750), 30 * s);
+  ctx.strokeStyle = '#fff8ec'; ctx.lineWidth = 5 * s; ctx.beginPath(); ctx.ellipse(X(-110), Y(1750), 52 * s, 11 * s, -.3, 0, 7); ctx.stroke();
+}
+function table() {
+  const y = Y(-34);
+  if (y > H) return;
+  ctx.fillStyle = '#fff8ec'; ctx.fillRect(0, y, W, H - y); // nappe vichy
+  ctx.fillStyle = '#d3163f80';
+  const q = 26 * s;
+  for (let x = W / 2 % (2 * q) - 2 * q; x < W; x += 2 * q) ctx.fillRect(x, y, q, H - y);
+  for (let k = y; k < H; k += 2 * q) ctx.fillRect(0, k, W, q);
+  ctx.fillStyle = '#fff8ec'; ctx.beginPath(); // plat à pied
+  ctx.moveTo(X(-18), Y(-4)); ctx.lineTo(X(18), Y(-4)); ctx.lineTo(X(46), Y(-44)); ctx.lineTo(X(-46), Y(-44)); ctx.fill();
+  ctx.fillStyle = '#e3d3bd'; box(X(-122), Y(-5), 244 * s, 9 * s, 5 * s); ctx.fill();
+  ctx.fillStyle = '#fff8ec'; box(X(-122), Y(0), 244 * s, 9 * s, 5 * s); ctx.fill();
+}
+function cherry(o, y) {
+  ctx.strokeStyle = '#4f7a2b'; ctx.lineWidth = 3 * s; ctx.beginPath(); ctx.moveTo(X(o.x), Y(y + 18)); ctx.quadraticCurveTo(X(o.x + 2), Y(y + 36), X(o.x + 16), Y(y + 42)); ctx.stroke();
+  ctx.fillStyle = '#d3163f'; disc(X(o.x), Y(y + 11), 12 * s);
+  ctx.fillStyle = '#fff'; disc(X(o.x - 4), Y(y + 15), 3 * s);
+}
+
+let last = 0;
+function frame(t) {
+  const dt = Math.min(.05, (t - last) / 1000); last = t;
+  const topY = floors.length * HEIGHT, ended = state === 'over';
+  if (state === 'play') {
+    m.x += m.dir * speed(score(), event, calm) * dt;
+    if (Math.abs(m.x) > 175) { m.x = Math.sign(m.x) * 175; m.dir = -Math.sign(m.x); }
+  }
+  // fin de partie : on recule pour montrer tout le gâteau
+  const ts = ended ? Math.min(S0, H * .42 / topY) : S0, tc = ended ? 0 : Math.max(0, topY - H * .27 / S0);
+  const k = 1 - Math.exp(-dt * (ended ? 3 : 7));
+  s += (ts - s) * k; cam += (tc - cam) * k;
+  document.body.classList.toggle('dark', cam + H * .65 / s > 1000);
+
+  scenery(); table();
+  floors.forEach((o, i) => { const y = Y(i * HEIGHT); if (y > -40 && y < H + 40) floor(o, i * HEIGHT); });
+  if (ended) cherry(floors.at(-1), topY);
+  if (m) floor(m, topY);
+  if (m && event === 'vapeur') { // la vapeur cache le centre : il faut anticiper
+    ctx.fillStyle = calm ? '#ffffff99' : '#fff';
+    for (let i = 0; i < 9; i++) disc(X(floors.at(-1).x + (i - 4) * 15), Y(topY + 15 + Math.sin(t / 300 + i * 2) * 5), 22 * s);
+  }
+  if (m && event === 'cadeau') { ctx.strokeStyle = '#ffd23c'; ctx.lineWidth = 5 * s; box(X(m.x - m.w / 2) - 3 * s, Y(topY + HEIGHT) - 3 * s, (m.w + 6) * s, (HEIGHT + 6) * s, 8 * s); ctx.stroke(); }
+  falling = falling.filter(o => {
+    o.vy -= 900 * dt; o.y += o.vy * dt; o.x += o.vx * dt; o.a += o.va * dt;
+    floor(o, o.y); return Y(o.y) < H + 200;
+  });
+  rings = rings.filter(o => {
+    o.t += dt * 2.5; const e = o.t * 16;
+    ctx.strokeStyle = `rgba(255,255,255,${Math.max(0, 1 - o.t)})`; ctx.lineWidth = 4 * s;
+    box(X(o.x - o.w / 2 - e), Y(o.y + HEIGHT + e), (o.w + 2 * e) * s, (HEIGHT + 2 * e) * s, 10 * s); ctx.stroke();
+    return o.t < 1;
+  });
+  requestAnimationFrame(frame);
+}
+
+function home() {
+  const best = store.get(bestKey(), 0);
+  say(best ? `Ton record : ${best}. Tape pour jouer` : 'Tape pour poser chaque étage');
+}
+$('sound').checked = store.get('sound', true);
+$('calm').checked = store.get('calm', matchMedia('(prefers-reduced-motion:reduce)').matches);
+$('opts').addEventListener('change', e => {
+  if (e.target.id === 'calm' && e.target.checked) $('sound').checked = false;
+  store.set('sound', $('sound').checked); store.set('calm', $('calm').checked);
+  if (state === 'home') home();
+});
+reset(); home();
+for (let i = 1; i < 5; i++) floors.push({ x: [0, 6, -4, 2, 8][i], w: MAX - i * 14, f: i }); // gâteau de vitrine
+requestAnimationFrame(frame);
+navigator.serviceWorker?.register('../sw.js').catch(() => {});
+</script>
+</body>
+</html>
