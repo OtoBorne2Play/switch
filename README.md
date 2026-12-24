@@ -1,12 +1,15 @@
-# Switch
+# Encore une !
 
-Un jeu mobile où la règle change tout le temps. Parties d'une minute, sans pub, sans compte, sans traceur. Jouable hors ligne.
+Sept petits jeux mobiles, sans pub, sans compte, sans traceur, jouables hors ligne.
 
 - Jouer en local : `python3 -m http.server`, puis http://localhost:8000
-- Tester les règles : `node test.mjs`
-- Ajouter un mini-défi : une fonction de plus dans `TYPES` (`rules.js`)
-- Ajouter un twist : une ligne dans `TWISTS` (`rules.js`), son effet en CSS (`index.html`)
-- Mettre en ligne : GitHub, Settings, Pages, branche `main`, dossier racine
+- Tester les règles d'un jeu : `node <dossier>/test.mjs`
+- Ajouter un jeu : un dossier, une ligne dans `GAMES` de `index.html` et de `sw.js`
+- `maison.js` ajoute à chaque jeu le bouton de retour à l'accueil
+
+## Switch (`switch/`)
+
+La règle change tout le temps. Ajouter un mini-défi : une fonction de plus dans `TYPES` (`switch/rules.js`). Ajouter un twist : une ligne dans `TWISTS`, son effet en CSS.
 
 ## Stack Rush (`stack/`)
 
