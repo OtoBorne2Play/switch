@@ -145,6 +145,7 @@ addEventListener('keydown', e => {
   keys = true; if (w.items[0]?.u != null) run(sort(w, w.items[0], e.key - 1));
 });
 addEventListener('contextmenu', e => e.preventDefault());
+addEventListener('restart', () => { state = 'home'; press(); }); // bouton de maison.js
 document.addEventListener('visibilitychange', () => {
   if (!document.hidden || state !== 'play') return;
   for (const h of held.values()) h.item.drag = null;

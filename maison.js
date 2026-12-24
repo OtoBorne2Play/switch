@@ -1,3 +1,15 @@
-// Ajoute à chaque jeu un bouton vers la page d'accueil, à côté de ses réglages.
-document.getElementById('opts').insertAdjacentHTML('afterbegin', `<a href="../" aria-label="Tous les jeux" style="display:grid;place-items:center;width:48px;height:48px;border-radius:14px;background:#fff;color:#2b1f4d;pointer-events:auto">
-  <svg width="26" height="26" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2 1.5 11.2l1.9 2.2L5 12v9h5.5v-6h3v6H19v-9l1.6 1.4 1.9-2.2z"/></svg></a>`);
+// Commun à tous les jeux : quitter et recommencer, en haut à gauche, à tout moment.
+// Chaque jeu écoute l'événement « restart » pour lancer une partie neuve.
+{
+  const icon = d => `<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/></svg>`;
+  document.body.insertAdjacentHTML('beforeend', `<style>
+    #nav{position:fixed;z-index:3;top:calc(11px + env(safe-area-inset-top));left:calc(9px + env(safe-area-inset-left));display:flex;gap:8px}
+    #nav button{width:44px;height:44px;padding:0;display:grid;place-items:center;border:0;border-radius:50%;background:#fffd;color:#2b1f4d;cursor:pointer;touch-action:manipulation}
+    #nav button:active{scale:.9}#nav button:focus-visible{outline:4px solid #2b1f4d;outline-offset:2px}
+    @media (max-width:360px){#hud,#hud #score{font-size:26px}} /* petits écrans : le score côtoie les boutons */
+  </style><div id="nav"><button id="quit" aria-label="Quitter">${icon('M6 6l12 12M18 6L6 18')}</button><button id="again" aria-label="Recommencer" hidden>${icon('M20 12a8 8 0 1 1-2.6-5.9M20.5 2.5v5h-5')}</button></div>`);
+  const again = document.getElementById('again');
+  document.getElementById('quit').onclick = () => location.replace('../');
+  again.onclick = () => { dispatchEvent(new Event('restart')); document.querySelector('button#stage')?.focus({ preventScroll: true }); };
+  document.addEventListener('click', e => { if (e.target.closest('#go,button#stage')) again.hidden = false; }); // dès la première partie
+}

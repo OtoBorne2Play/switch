@@ -21,7 +21,7 @@ button,input{font:inherit;color:inherit}
 canvas{position:fixed;inset:0;width:100%;height:100%}
 #stage{position:fixed;inset:0;width:100%;border:0;background:none;touch-action:none;cursor:pointer}
 #stage:focus-visible{outline:4px solid currentColor;outline-offset:-8px}
-#top{position:fixed;inset:calc(28px + env(safe-area-inset-top)) 16px auto;text-align:center;pointer-events:none}
+#top{position:fixed;inset:calc(58px + env(safe-area-inset-top)) 16px auto;text-align:center;pointer-events:none}
 h1{margin:0;font-weight:400;font-size:clamp(60px,19vw,104px);line-height:.95}
 #msg{margin:8px 0 0;font-size:23px;min-height:1.3em;text-wrap:balance}
 #opts{position:fixed;inset:auto 12px calc(18px + env(safe-area-inset-bottom));display:flex;flex-wrap:wrap;justify-content:center;gap:10px}
@@ -142,6 +142,7 @@ function act() {
 }
 $('stage').addEventListener('pointerdown', act);
 $('stage').addEventListener('click', e => { if (e.detail === 0) act(); }); // clavier, lecteur d'écran
+addEventListener('restart', () => { state = 'home'; play(); }); // bouton de maison.js
 document.addEventListener('visibilitychange', () => {
   if (document.hidden && state === 'play') { state = 'pause'; $('title').textContent = 'Pause'; say('Tape pour reprendre'); }
 });

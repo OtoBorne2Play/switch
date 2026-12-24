@@ -5,7 +5,7 @@ Sept petits jeux mobiles, sans pub, sans compte, sans traceur, jouables hors lig
 - Jouer en local : `python3 -m http.server`, puis http://localhost:8000
 - Tester les règles d'un jeu : `node <dossier>/test.mjs`
 - Ajouter un jeu : un dossier, une ligne dans `GAMES` de `index.html` et de `sw.js`
-- `maison.js` ajoute à chaque jeu le bouton de retour à l'accueil
+- `maison.js` ajoute à chaque jeu les boutons « Quitter » et « Recommencer »
 
 ## Switch (`switch/`)
 

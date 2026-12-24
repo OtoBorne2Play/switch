@@ -49,7 +49,7 @@ h1{margin:0;font-weight:400;font-size:clamp(52px,17vw,92px);line-height:.95}
 .opts input:focus-visible+span{outline:4px solid var(--plate);outline-offset:3px}
 
 .hud{position:fixed;top:calc(20px + env(safe-area-inset-top));font-size:34px;line-height:1}
-#score{left:20px}#mult{right:20px}
+#score{left:20px;top:calc(68px + env(safe-area-inset-top))}#mult{right:20px}
 #play{gap:16px;touch-action:none}
 #ask{margin:0;font-weight:400;font-size:clamp(34px,10vw,56px);line-height:1.02;min-height:2.04em;display:grid;place-items:center;text-wrap:balance}
 #time{width:min(100%,420px);height:14px;border-radius:7px;background:#0002;overflow:hidden;flex:none}
@@ -84,6 +84,7 @@ h1{margin:0;font-weight:400;font-size:clamp(52px,17vw,92px);line-height:.95}
 @keyframes oops{25%{translate:-10px}75%{translate:10px}}
 @media (prefers-reduced-motion:reduce){.bouge .grid,.bouge .grid button{animation:none}.oops{animation:none}body,#go i{transition:none}}
 body.calm{transition:background-color .6s}.calm .oops{animation:none}
+@media (max-width:360px){.bulbs{translate:-30%}}
 @media (max-height:560px){main{padding-top:calc(70px + env(safe-area-inset-top))}.bulbs{scale:.6;transform-origin:top}.opts hr{display:none}#ask{min-height:0;font-size:32px}h1{font-size:44px}#home{gap:6px}#go{min-height:80px}}
 </style>
 </head>
@@ -351,6 +352,7 @@ addEventListener('keydown', e => {
 addEventListener('contextmenu', e => { if (g) e.preventDefault(); });
 
 // Appel, notification, autre appli : pause, on rejoue le même tour au retour
+addEventListener('restart', () => { stop(); start(); next(); }); // bouton de maison.js
 document.addEventListener('visibilitychange', () => {
   if (!document.hidden || !g) return;
   if (!g.lives) return over();
