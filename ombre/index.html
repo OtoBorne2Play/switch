@@ -71,7 +71,7 @@ function cast(f) { if (!paused && special(d, f)) refresh(); }
 function refresh() { // les boutons n'existent que si on a un spécial
   for (const [id, f] of [['pa', d.a], ['pb', d.b]]) {
     const k = mode === 'home' || d.over || paused || id === 'pb' && mode !== 'two' ? null : f.pow, b = $(id); if ((b.dataset.k || null) === k) continue;
-    b.dataset.k = k ?? ''; b.hidden = !k; if (k) { b.style.setProperty('--c', POW[k][1]); b.innerHTML = `<svg width="42" height="42" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="${POW[k][2]}"/></svg>${POW[k][0]}`; }
+    b.dataset.k = k ?? ''; b.hidden = !k; if (k) { b.style.setProperty('--c', POW[k][1]); b.innerHTML = `<svg width="42" height="42" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="${POW[k][2]}"/></svg>${POW[k][0].replace('Boule de feu', 'Feu')}`; }
   }
   $('pa').classList.toggle('left', mode === 'two');
 }
