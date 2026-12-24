@@ -22,7 +22,7 @@ Bulle : 10 secondes pour gonfler des bulles de chewing-gum et lâcher avant qu'e
 
 ## Planque ! (`planque/`)
 
-Stand de tir western : tirer sur les bandits masqués, épargner les civils, se planquer pour esquiver et recharger. Règles dans `planque/rules.js`, équilibrage vérifié par des robots avec `node planque/test.mjs`.
+Stand de tir western : tirer sur les bandits masqués, épargner les civils, on est planqué d'office, tirer met à découvert un instant. Règles dans `planque/rules.js`, équilibrage vérifié par des robots avec `node planque/test.mjs`.
 
 ## Canarde ! (`canarde/`)
 

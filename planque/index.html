@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Planque !</title>
-<meta name="description" content="Stand de tir western : dégomme les bandits en carton, épargne les civils, planque-toi pour recharger. Sans pub.">
+<meta name="description" content="Stand de tir western : dégomme les bandits en carton, épargne les civils, choisis quand sortir de ta planque. Sans pub.">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#5cc4c0">
 <link rel="manifest" href="manifest.webmanifest">
@@ -49,13 +49,13 @@ const PLACES = [
   { x: 62, y: 372, z: .92, hw: 38, top: 268 }, { x: 180, y: 386, z: 1, hw: 46, top: 262 }, { x: 298, y: 372, z: .92, hw: 38, top: 268 },
   { x: 104, y: 478, z: 1.12, hw: 60, top: 300 }, { x: 262, y: 478, z: 1.12, hw: 60, top: 300 },
 ];
-const COVER_Y = 556; // en dessous : le bouton pour se planquer
+const COVER_Y = 556; // en dessous : notre caisse
 const origin = () => ({ x: view.W / 2 - 180 * view.s, y: view.H - 640 * view.s });
 const toScene = e => { const o = origin(); return { x: (e.clientX - o.x) / view.s, y: (e.clientY - o.y) / view.s }; };
 const toScreen = (x, y) => { const o = origin(); return [o.x + x * view.s, o.y + y * view.s]; };
 const say = (text, x, y, color = '#fff4d9', px = 26, life = 1) => float(text, ...toScreen(x, y), color, px, life);
 
-let state = 'home', w = world(), overAt = 0, coverId = null, keyCover = false, crouch = 0;
+let state = 'home', w = world(), overAt = 0, crouch = 1;
 let gone = [], holes = [], flash = null, hurt = 0, shake = 0, tick = 0;
 const demo = () => { w.actors = [['bandit', 0], ['civil', 2, 'mamie'], ['civil', 4, 'vache'], ['rapide', 3], ['civil', 5, 'cuisinier'], ['costaud', 1]].map(([kind, slot, look], id) => ({ id, kind, slot, look: look ?? kind, t: .5, aim: 9, hp: 1 })); };
 
@@ -63,13 +63,13 @@ function start() {
   if (state === 'over' && performance.now() - overAt < 900) return;
   audio();
   if (state !== 'pause') { w = world(Math.random, $('calm').checked); gone = []; holes = []; clearTexts(); say('Vague 1', 180, 330, '#fff4d9', 44, 1.3); }
-  coverId = null; keyCover = false; state = 'play'; $('panel').hidden = true;
-  $('stage').ariaLabel = 'Espace : se planquer et recharger. Touches 1 à 8 : tirer sur une cachette.';
+  state = 'play'; $('panel').hidden = true;
+  $('stage').ariaLabel = 'Touches 1 à 8 : sortir et tirer sur une cachette. Sans tirer, tu restes planqué.';
 }
 
 const EVENTS = {
   shot() { bang(); buzz(15); if (!w.calm) shake = Math.max(shake, .08); },
-  empty() { tone(900, 700, .04, 'square', .1); say('Recharge !', 180, 520, '#ffd23c', 34, .7); },
+  empty() { tone(900, 700, .04, 'square', .1); say('Attends, ça recharge !', 180, 500, '#ffd23c', 34, .7); },
   miss(p) { if (p) { holes.push(p); if (holes.length > 16) holes.shift(); burst(...toScreen(p.x, p.y), ['#f0cf94', '#9a5a2c'], 5, 90); } },
   kill(p, e) {
     const s = PLACES[e.actor.slot]; gone.push({ ...e.actor, end: 0, hatOff: e.hat });
@@ -95,7 +95,7 @@ const EVENTS = {
     [0, 5, 9, 12].forEach((n, i) => setTimeout(tone, i * 80, 392 * 2 ** (n / 12)));
   },
   over() {
-    state = 'over'; overAt = performance.now(); coverId = null; keyCover = false; clearTexts();
+    state = 'over'; overAt = performance.now(); clearTexts();
     const r = record(store, w.score), why = { touché: 'Les bandits t’ont eu.', civil: 'Trop de civils touchés.', temps: 'Temps écoulé.' }[w.over];
     $('title').textContent = w.score;
     $('msg').textContent = `${why} Vague ${w.wave}. ${r.record ? 'Nouveau record !' : `Ton record : ${r.best}.`} Touche la rue pour rejouer.`;
@@ -106,7 +106,7 @@ const EVENTS = {
 };
 const run = (list, p) => { for (const e of list) EVENTS[e.type](p, e); };
 
-// --- entrées : un pouce se planque, l'autre tire
+// --- entrées : toucher fait sortir et tirer
 const SIZE = { boss: 1.16 };
 function target(p) {
   let hit = null, d = 1;
@@ -121,22 +121,17 @@ function target(p) {
 $('stage').addEventListener('pointerdown', e => {
   if (state !== 'play') return start();
   const p = toScene(e);
-  if (p.y > COVER_Y) { coverId = e.pointerId; return; }
-  if (coverId !== null || keyCover) return;
+  if (p.y > COVER_Y) return; // toucher sa caisse ne gâche pas de balle
   flash = { ...p, t: w.ammo ? .09 : 0 };
   const h = target(p);
   run(shoot(w, h?.a.id ?? null, h?.hat), p);
 });
-for (const t of ['pointerup', 'pointercancel']) addEventListener(t, e => { if (e.pointerId === coverId) coverId = null; });
 $('stage').addEventListener('click', e => { if (e.detail === 0 && state !== 'play') start(); });
 addEventListener('keydown', e => {
   if (state !== 'play' || e.repeat) return;
-  if (e.key === ' ') { e.preventDefault(); keyCover = true; }
   const a = e.key >= '1' && e.key <= '8' && w.actors.find(a => a.slot === e.key - 1);
   if (a) run(shoot(w, a.id), { x: PLACES[a.slot].x, y: PLACES[a.slot].y - 50 });
 });
-addEventListener('keyup', e => { if (e.key === ' ') { if (state === 'play') e.preventDefault(); keyCover = false; } });
-addEventListener('blur', () => { coverId = null; keyCover = false; });
 addEventListener('contextmenu', e => e.preventDefault());
 document.addEventListener('visibilitychange', () => {
   if (!document.hidden || state !== 'play') return;
@@ -234,27 +229,31 @@ function hud(t) {
   // étoiles de shérif : les vies
   for (let i = 0; i < LIVES; i++) { ctx.fillStyle = INK; const star = (R, r) => { ctx.beginPath(); for (let k = 0; k < 10; k++) { const a = k * Math.PI / 5 - 1.57, q = k % 2 ? r : R; ctx.lineTo(32 + i * 28 + Math.cos(a) * q, 0 + Math.sin(a) * q); } ctx.fill(); }; star(15, 7.5); ctx.fillStyle = i < w.lives ? '#ffd23c' : '#0000'; if (i < w.lives) star(10.5, 4.8); }
 }
-function coverBar(t) {
-  const y = COVER_Y, low = w.ammo === 0 && Math.sin(t / 90) > 0;
-  const { W, s } = view, e = W / 2 / s;
-  ctx.fillStyle = INK; ctx.fillRect(180 - e, y, e * 2, 100); ctx.fillStyle = low ? '#ffd23c' : crouch > .5 ? '#8c1d18' : RED; box(12, y + 9, 336, 66, 10);
-  ctx.fillStyle = low ? INK : '#fff4d9'; ctx.textAlign = 'left'; ctx.font = '24px Jeu'; ctx.fillText('Planque-toi', 28, y + 38); ctx.font = '14px Jeu'; ctx.fillText('maintiens : esquive, recharge', 28, y + 60);
-  for (let i = 0; i < BULLETS; i++) { const x = 254 + i * 15; ctx.globalAlpha = i < w.ammo ? 1 : .25; ctx.fillStyle = i < w.ammo ? '#ffd23c' : INK; box(x, y + 24, 10, 22, 2); ctx.fillStyle = i < w.ammo ? '#e0893a' : INK; ctx.beginPath(); ctx.arc(x + 5, y + 24, 5, Math.PI, 0); ctx.fill(); } ctx.globalAlpha = 1;
+function coverBar(t) { // notre caisse : haute quand on est planqué, basse quand on est à découvert
+  const e = view.W / 2 / view.s, y = COVER_Y - 34 * crouch, out = !w.covered, wait = w.ammo < BULLETS && w.covered;
+  planks(180 - e, y, e * 2, 160, '#8a5524', 40); ctx.fillStyle = '#6b3f19'; ctx.fillRect(180 - e, y, e * 2, 11);
+  ctx.fillStyle = '#5b3414'; for (let x = 180 - Math.ceil(e / 60) * 60; x < 180 + e; x += 60) disc(x, y + 24, 3);
+  ctx.fillStyle = out ? '#ff2a12' : INK; box(12, 570, 336, 58, 10);
+  ctx.fillStyle = '#fff4d9'; ctx.textAlign = 'left'; ctx.font = '25px Jeu'; ctx.fillText(out ? 'À découvert !' : wait ? 'Recharge…' : 'Planqué', 28, 608);
+  for (let i = 0; i < BULLETS; i++) { const x = 236 + i * 17, on = i < w.ammo; ctx.globalAlpha = on ? 1 : .3; ctx.fillStyle = on ? '#ffd23c' : '#fff4d9'; box(x, 591, 12, 23, 2); ctx.fillStyle = on ? '#e0893a' : '#fff4d9'; ctx.beginPath(); ctx.arc(x + 6, 591, 6, Math.PI, 0); ctx.fill(); } ctx.globalAlpha = 1;
+}
+function danger() { // cadre rouge tant qu'on peut se faire toucher
+  const k = 1 - crouch; if (k < .05) return;
+  ctx.strokeStyle = `rgba(255,42,18,${k * .85})`; ctx.lineWidth = 14 * view.s; ctx.strokeRect(0, 0, view.W, view.H);
 }
 
 let last = 0;
 function frame(t) {
   const dt = Math.min(.04, (t - last) / 1000); last = t;
-  const covered = coverId !== null || keyCover;
-  if (state === 'play') run(step(w, dt, covered));
-  crouch += ((covered && state === 'play' ? 1 : 0) - crouch) * (1 - Math.exp(-dt * 22));
+  if (state === 'play') run(step(w, dt));
+  crouch += ((w.covered ? 1 : 0) - crouch) * (1 - Math.exp(-dt * 22));
   hurt -= dt; shake -= dt;
   const { W, H, s } = view, o = origin(), edge = Math.max(20, o.x / s + 20);
 
   ctx.save(); ctx.translate(o.x, o.y); ctx.scale(s, s);
   ctx.save();
   if (shake > 0 && !w.calm) ctx.translate((Math.random() - .5) * 30 * shake, (Math.random() - .5) * 30 * shake);
-  ctx.translate(0, -crouch * 14); // la vue plonge quand on s'accroupit
+  ctx.translate(0, (1 - crouch) * 7); // la vue se relève quand on sort
   back(edge);
   cactus(-60, 470, 1.4); cactus(430, 450, 1.2); cactus(-190, 440, 1); cactus(560, 480, 1.5);
   gone = gone.filter(a => (a.end += dt * (a.flee ? 5 : 3.5)) < 1);
@@ -269,15 +268,10 @@ function frame(t) {
   if (flash && (flash.t -= dt) > 0) { ctx.fillStyle = '#fff4d9'; ctx.beginPath(); for (let i = 0; i < 16; i++) { const a = i * Math.PI / 8 + t, r = i % 2 ? 7 : 21; ctx.lineTo(flash.x + Math.cos(a) * r, flash.y + Math.sin(a) * r); } ctx.fill(); }
   ctx.restore();
 
-  if (crouch > .01) { // à couvert : une caisse monte devant nous, on ne voit plus que les étages
-    const y = COVER_Y + 10 - crouch * 292;
-    ctx.fillStyle = `rgba(29,15,10,${crouch * .35})`; ctx.fillRect(-edge, -o.y / s, 360 + edge * 2, 700 + o.y / s);
-    planks(-edge, y, 360 + edge * 2, 420, '#8a5524', 46); ctx.fillStyle = '#6b3f19'; ctx.fillRect(-edge, y, 360 + edge * 2, 14); ctx.fillStyle = '#5b3414'; for (let x = 20; x < 360; x += 80) for (let k = 30; k < 280; k += 46) disc(x, y + k, 3);
-    if (crouch > .6) { ctx.fillStyle = '#fff4d9'; ctx.textAlign = 'center'; ctx.font = '30px Jeu'; ctx.fillText(w.ammo === BULLETS ? 'Lâche pour tirer' : 'Recharge…', 180, y + 90); }
-  }
   if (state === 'play') coverBar(t);
   ctx.restore();
   if (state !== 'home') { ctx.save(); const r = $('hud').getBoundingClientRect(); ctx.translate(0, r.bottom + 22); hud(t); if (multiplier(w.combo) > 1) { ctx.fillStyle = INK; ctx.font = '26px Jeu'; ctx.textAlign = 'right'; ctx.fillText(`×${multiplier(w.combo)}`, W - 18, 9); } ctx.restore(); }
+  if (state === 'play') danger();
   if (hurt > 0) { ctx.fillStyle = `rgba(214,30,16,${hurt * (w.calm ? .3 : .7)})`; ctx.fillRect(0, 0, W, H); }
   effects(dt, 'Jeu', INK);
 
@@ -291,7 +285,7 @@ function frame(t) {
 function home() {
   if (state !== 'home') return;
   const b = best(store);
-  $('msg').textContent = 'Tire sur les bandits masqués, jamais sur les civils. Planque-toi pour esquiver et recharger.' + (b ? ` Record : ${b}.` : '');
+  $('msg').textContent = 'Touche les bandits masqués, jamais les civils. Tirer te fait sortir de ta planque : choisis ton moment.' + (b ? ` Record : ${b}.` : '');
 }
 demo(); options(store, home); home();
 requestAnimationFrame(frame);

@@ -1,5 +1,6 @@
-// Moteur pur de Planque ! : des bandits visent, des civils passent, et se planquer esquive et recharge.
-export const SLOTS = 8, BULLETS = 6, LIVES = 3, RELOAD = .4, START = 30, CAP = 40;
+// Moteur pur de Planque ! : des bandits visent, des civils passent, on est planqué d'office.
+// Tirer fait sortir un instant : c'est là qu'on peut être touché. Rester planqué recharge, mais le chrono tourne.
+export const SLOTS = 8, BULLETS = 6, LIVES = 3, RELOAD = .4, EXPOSED = .75, START = 30, CAP = 40;
 export const BANDITS = { // points de vie, vitesse de visée, première vague
   bandit:  { hp: 1, aim: 1,   from: 1 },
   rapide:  { hp: 1, aim: .65, from: 3 },
@@ -14,7 +15,7 @@ export const multiplier = combo => Math.min(5, 1 + Math.floor(combo / 5));
 
 export function world(rng = Math.random, calm = false) {
   const w = { rng, calm, time: START, lives: LIVES, ammo: BULLETS, score: 0, combo: 0, wave: 0, id: 0,
-    covered: false, reload: 0, safe: 0, pause: 0, wait: 0, queue: [], actors: [], over: null };
+    covered: true, out: 0, reload: 0, safe: 0, pause: 0, wait: 0, queue: [], actors: [], over: null };
   nextWave(w);
   return w;
 }
@@ -36,9 +37,10 @@ function spawn(w) {
     hp: civil ? 1 : BANDITS[kind].hp, aim: civil ? 1.5 + w.rng() : aimTime(w, kind) });
 }
 
-export function step(w, dt, covered) {
+export function step(w, dt) {
   const out = [];
   if (w.over) return out;
+  const covered = (w.out -= dt) <= 0;
   if (covered && !w.covered) w.reload = RELOAD;
   w.covered = covered; w.safe -= dt;
   if (covered && w.reload > 0 && (w.reload -= dt) <= 0 && w.ammo < BULLETS) { w.ammo = BULLETS; out.push({ type: 'reload' }); }
@@ -70,9 +72,10 @@ function move(w, a) {
 }
 
 export function shoot(w, id = null, hat = false) {
-  if (w.over || w.covered) return [];
-  if (w.ammo <= 0) return [{ type: 'empty' }];
-  w.ammo--;
+  if (w.over) return [];
+  if (w.ammo <= 0) return [{ type: 'empty' }]; // sans balle, on ne sort pas
+  w.ammo--; w.covered = false;
+  w.out = w.ammo ? EXPOSED * (w.calm ? .6 : 1) : .35; // chargeur vide : on se replanque vite
   const out = [{ type: 'shot' }], a = w.pause > 0 ? null : w.actors.find(a => a.id === id);
   if (!a) { w.combo = 0; out.push({ type: 'miss' }); return out; }
   if (a.kind === 'civil') {
