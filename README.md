@@ -11,3 +11,7 @@ Un jeu mobile où la règle change tout le temps. Parties d'une minute, sans pub
 ## Stack Rush (`stack/`)
 
 Le deuxième jeu : empiler les étages d'un gâteau, ce qui dépasse est coupé. Règles dans `stack/rules.js`, test avec `node stack/test.mjs`.
+
+## Aimant (`aimant/`)
+
+Le troisième jeu : la pêche à l'aimant. Maintenir attire tout, y compris les mines ; lâcher met le butin à l'abri. Moteur dans `aimant/rules.js`, équilibrage vérifié par des robots avec `node aimant/test.mjs`.
