@@ -33,7 +33,7 @@ Stand de tir de fête foraine : trois rangées de cibles défilent, une commande
 
 ## Contre mon ombre (`ombre/`)
 
-Combat à un bouton : toucher pour sauter, toucher encore pour foncer, un coup suffit. L'ombre retient les coups gagnants du joueur et les lui ressert. Un orbe donne un spécial (boule de feu, bouclier, clone, météore) ; gagner avec, c'est se le faire voler. Un coup en pleine tête donne le pied de feu à la manche suivante. Mode deux joueurs sur le même téléphone. Équilibrage vérifié par des robots : `node ombre/test.mjs`.
+Combat à un bouton : toucher pour sauter, toucher encore pour foncer, un coup suffit. L'ombre retient les coups gagnants du joueur et les lui ressert. Quatre combattants, trois pouvoirs chacun (`HEROES` dans `ombre/rules.js`) ; un pouvoir coûte une énergie, et gagner avec, c'est se le faire voler. Un coup en pleine tête donne le pied de feu à la manche suivante. Mode deux joueurs sur le même téléphone. Équilibrage vérifié par des robots : `node ombre/test.mjs`.
 
 ## BOUM (`boum/`)
 
