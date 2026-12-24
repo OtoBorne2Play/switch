@@ -1,0 +1,15 @@
+import assert from 'node:assert/strict';
+import { world, step, shift, rotate, drop, boom, landing, turned, fits, full, value, W, H } from './rules.js';
+const rng = s => () => { s = s + 0x6D2B79F5 | 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 2 ** 32; };
+{ const w = world(rng(1)); assert.equal(boom(w), null); for (const y of [H - 1, H - 2, H - 3]) for (let x = 0; x < W; x++) w.grid[y * W + x] = 1; w.grid[(H - 4) * W] = 2; w.grid[(H - 5) * W + 3] = 3; w.pot = 3; const e = boom(w); assert.equal(e.points, 1000); assert.equal(w.grid.filter(Boolean).length, 1); assert(w.grid[(H - 1) * W + 3] === 3 && w.pot === 0); }
+function judge(w, cells, r, blur) { const g = [...w.grid]; for (const [x, y] of cells) if (y >= 0) g[y * W + x] = 1; const live = []; for (let y = 0; y < H; y++) if (!g.slice(y * W, y * W + W).every(Boolean)) live.push(g.slice(y * W, y * W + W)); let holes = 0, h = []; for (let x = 0; x < W; x++) { let top = live.length; live.forEach((l, y) => { if (l[x]) { if (top === live.length) top = y; } else if (top < live.length) holes++; }); h.push(live.length - top); } let b = 0; for (let x = 1; x < W; x++) b += Math.abs(h[x] - h[x - 1]); return (H - live.length) * 3 - holes * 1.6 - h.reduce((a, c) => a + c) * .2 - b * .2 + (r() - .5) * blur; }
+function run(goal, hand, blur) { const P = [], T = [], B = [], L = []; for (let s = 1; s <= 40; s++) { const w = world(rng(s)), r = rng(s + 500); let t = 0, plan, seen = -1, wait = 0; while (!w.over && t < 1200) { step(w, 1 / 30); t += 1 / 30; if (w.pot >= goal) boom(w); if (w.over || (wait -= 1 / 30) > 0) continue;
+  if (seen !== w.placed) { seen = w.placed; let best = -1e9; let c0 = w.piece.cells; for (let q = 0; q < 4; q++) { const m = Math.min(...c0.map(c => c[0])); for (let x = 0; x < W; x++) { const c = c0.map(([a, b]) => [a + x - m, b]); if (!fits(w, c)) continue; const v = judge(w, landing({ ...w, piece: { cells: c } }), r, blur); if (v > best) { best = v; plan = { q, x }; } } c0 = turned(c0); } wait = hand * 2.2; continue; }
+  wait = hand; const x = Math.min(...w.piece.cells.map(c => c[0])); if (plan.q > 0) { plan.q--; if (!rotate(w)) drop(w); } else if (x !== plan.x) { if (!shift(w, Math.sign(plan.x - x))) drop(w); } else drop(w); }
+  P.push(w.score); T.push(t); B.push(w.best); L.push(w.lost); } const m = a => Math.round(a.sort((x, y) => x - y)[20]); return { points: m(P), secondes: m(T), 'perdu à la fin': m(L), 'plus gros boum': Math.max(...B) }; }
+const all = {};
+for (const [name, hand, blur] of [['débutant', .34, 7], ['moyen', .24, 3.5], ['bon', .15, 1.2]]) for (const k of [1, 3, 5, 8]) all[`${name}, saute à ${k}`] = run(k, hand, blur);
+console.table(all);
+const pts = (n, k) => all[`${n}, saute à ${k}`].points;
+assert(pts('débutant', 3) > pts('débutant', 1) && pts('débutant', 3) > pts('débutant', 5), 'débutant : mieux vaut attendre un peu, pas trop');
+assert(pts('moyen', 3) > pts('moyen', 1) && pts('moyen', 8) < pts('moyen', 3)); assert(pts('bon', 5) > pts('bon', 3) && pts('bon', 3) > pts('bon', 1), 'un bon joueur gagne à être gourmand');

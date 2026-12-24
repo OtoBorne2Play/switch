@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Encore une !</title>
-<meta name="description" content="Huit petits jeux qui se lancent en une seconde. Sans pub, sans compte, jouables hors ligne.">
+<meta name="description" content="Neuf petits jeux qui se lancent en une seconde. Sans pub, sans compte, jouables hors ligne.">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#ff6251">
 <link rel="manifest" href="manifest.webmanifest">
@@ -11,6 +11,7 @@
 <link rel="apple-touch-icon" href="icon-192.png">
 <style>
 @font-face{font-family:ombre;src:url(ombre/font.woff2);font-display:swap}
+@font-face{font-family:boum;src:url(boum/font.woff2);font-display:swap}
 @font-face{font-family:switch;src:url(switch/font.woff2);font-display:swap}
 @font-face{font-family:aimant;src:url(aimant/font.woff2);font-display:swap}
 @font-face{font-family:planque;src:url(planque/font.woff2);font-display:swap}
@@ -30,18 +31,17 @@ main>*{display:flex;flex-direction:column;align-items:center;padding:12px 10px 2
 main img,main svg{width:min(78%,230px);height:auto;aspect-ratio:1;transition:scale .15s}
 main>:hover img,main>:hover svg{scale:1.05}main>:active img,main>:active svg{scale:.93}
 main>:focus-visible{outline:5px solid var(--fg,var(--ink));outline-offset:-9px}
-#any{grid-column:1/-1}#any svg{width:130px}
 h2{margin:0;font-weight:400;font-size:clamp(24px,7.4vw,36px);line-height:1.1}
 main p{margin:5px 0 0;font-size:15px;text-wrap:balance}
 main b{margin-top:auto;font-weight:400;font-size:15px}
 main b:not(:empty){translate:0 6px;padding:4px 12px;border-radius:20px;background:var(--fg,var(--ink));color:var(--bg)}
 footer{padding:20px 20px calc(24px + env(safe-area-inset-bottom));text-align:center;font-size:16px}
-@media (min-width:760px){main{grid-template-columns:repeat(4,minmax(0,1fr))}h2{font-size:clamp(24px,2.7vw,38px)}}
+@media (min-width:760px){main{grid-template-columns:repeat(5,minmax(0,1fr))}h2{font-size:clamp(24px,2.7vw,38px)}}
 @media (prefers-reduced-motion:reduce){main img,main svg{transition:none}}
 </style>
 </head>
 <body>
-<header><h1>Encore une&nbsp;!</h1><p>Huit petits jeux qui se lancent en une seconde.</p></header>
+<header><h1>Encore une&nbsp;!</h1><p>Neuf petits jeux qui se lancent en une seconde.</p></header>
 <main id="games"></main>
 <footer>Sans pub, sans compte. Tes records restent sur ton téléphone.</footer>
 <script type="module">
@@ -51,6 +51,7 @@ const GAMES = [
   ['ombre', 'Contre mon ombre', 'Elle apprend tes coups', '#ff5a36'],
   ['aimant', 'Aimant', 'Attire tout, sauf la mine', '#1ea0d6'],
   ['planque', 'Planque !', 'Vise les bandits, pas la mamie', '#5cc4c0'],
+  ['boum', 'BOUM', 'Attends… attends… fais tout sauter', '#ffc21a'],
   ['range', 'Range-moi ça', 'Chaque chose dans son carton', '#b79cf2'],
   ['canarde', 'Canarde !', 'Lis la commande, touche la bonne cible', '#26336f', '#fff3d6'],
   ['bulle', 'Bulle', 'Gonfle, mais pas trop', '#8fe0bd'],
@@ -63,7 +64,7 @@ function show() {
   document.getElementById('games').innerHTML = GAMES.map(([dir, name, pitch, bg, fg, key]) => {
     const b = Number(best(dir, key)) || 0;
     return `<a href="${dir}/" style="--bg:${bg}${fg ? `;--fg:${fg}` : ''}"><img src="${dir}/icon-512.png" alt="" width="512" height="512"><h2 style="font-family:${dir}">${name}</h2><p>${pitch}</p><b>${b ? `Record ${b}` : ''}</b></a>`;
-  }).join('') + `<button id="any" style="--bg:#ffd23f"><svg viewBox="0 0 100 100" aria-hidden="true"><g transform="rotate(-10 50 50)"><rect x="20" y="24" width="60" height="60" rx="13" fill="#2b1433"/><rect x="20" y="18" width="60" height="60" rx="13" fill="#fff"/><g fill="#ff6251"><circle cx="35" cy="33" r="6"/><circle cx="65" cy="33" r="6"/><circle cx="50" cy="48" r="6"/><circle cx="35" cy="63" r="6"/><circle cx="65" cy="63" r="6"/></g></g></svg><h2>Surprends-moi</h2><p>Pas envie de choisir ?</p></button>`;
+  }).join('') + `<button id="any" style="--bg:#fff3dc"><svg viewBox="0 0 100 100" aria-hidden="true"><g transform="rotate(-10 50 50)"><rect x="20" y="24" width="60" height="60" rx="13" fill="#2b1433"/><rect x="20" y="18" width="60" height="60" rx="13" fill="#fff"/><g fill="#ff6251"><circle cx="35" cy="33" r="6"/><circle cx="65" cy="33" r="6"/><circle cx="50" cy="48" r="6"/><circle cx="35" cy="63" r="6"/><circle cx="65" cy="63" r="6"/></g></g></svg><h2>Surprends-moi</h2><p>Pas envie de choisir ?</p></button>`;
   document.getElementById('any').onclick = () => { // jamais deux fois le même de suite
     let last; try { last = sessionStorage.getItem('last'); } catch { /* tant pis */ }
     const pool = GAMES.map(g => g[0]).filter(d => d !== last), dir = pool[Math.floor(Math.random() * pool.length)];

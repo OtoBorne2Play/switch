@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>BOUM</title>
+<meta name="description" content="Empile, charge la dynamite, et choisis quand tout faire sauter. Trop tard, tu perds tout. Sans pub.">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#ffc21a">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="stylesheet" href="../commun.css">
+<style>
+@font-face{font-family:Jeu;src:url(font.woff2) format("woff2");font-display:swap}
+:root{color-scheme:light;--ink:#2a1420;--light:#fff4d6;--accent:#d3202f}
+body{background:#ffc21a}
+#hud{right:100px;font-size:30px}
+#panel{inset:auto 0 calc(16px + env(safe-area-inset-bottom));margin:auto;width:min(94vw,410px);padding:18px 16px;background:var(--light);border-radius:14px}
+h1{font-size:clamp(50px,17vw,80px)}#panel p{font-size:16px;line-height:1.4;margin:10px auto 14px}
+#panel b{display:block;margin:0 0 14px;padding:14px;border-radius:10px;background:var(--accent);color:#fff;font-weight:400;font-size:20px}
+#opts span,#share{font-size:15px}#opts span{background:#2a14201c}#opts #share{background:var(--ink)}
+/* le détonateur : une caisse et sa poignée, qui s'enfonce */
+#boom{--w:min(100vw - 24px,420px);position:fixed;z-index:1;left:calc(50% - var(--w)/2 + 88px);width:calc(var(--w) - 88px);bottom:calc(12px + env(safe-area-inset-bottom));height:74px;padding:0 6px;border:0;border-radius:12px;background:#6d4a3f;color:#ffe9c4;font-size:21px;line-height:1.05;touch-action:manipulation;cursor:pointer}
+#boom::before,#boom::after{content:"";position:absolute;z-index:-1;left:50%;transform:translateX(-50%);background:var(--ink);transition:translate .08s}
+#boom::before{top:-25px;width:min(62%,150px);height:14px;border-radius:7px}#boom::after{top:-20px;width:12px;height:24px}
+#boom small{display:block;margin-top:6px;font-size:12px}
+#boom.hot{background:var(--accent);color:#fff}#boom.hot::before,#boom.hot::after{background:var(--ink)}
+#boom:active::before,#boom:active::after{translate:0 15px}#boom:focus-visible{outline:4px solid var(--ink);outline-offset:3px}
+@media (max-width:360px){#boom{font-size:17px}#boom small{font-size:11px}#hud{font-size:23px}}
+@media (max-height:480px){#boom{left:auto;right:16px;width:200px}#panel{padding:10px 16px;bottom:8px}h1{font-size:36px}#panel p{font-size:14px;margin:4px auto 8px}#panel b{padding:8px;margin-bottom:8px;font-size:16px}}
+</style>
+</head>
+<body>
+<canvas id="c" aria-hidden="true"></canvas>
+<button id="stage" aria-label="Jouer. Flèches pour déplacer et tourner, espace pour lâcher, Entrée pour tout faire sauter"></button>
+<button id="boom" hidden></button>
+<div id="hud" hidden><span id="score">0</span></div>
+<div id="panel">
+  <div aria-live="polite"><h1 id="title">BOUM</h1><p id="msg"></p></div><b id="tap">Touche pour jouer</b>
+  <div id="opts">
+    <button id="share" hidden>Partager</button>
+    <label><input type="checkbox" id="sound"><span>Son</span></label>
+    <label><input type="checkbox" id="calm"><span>Mode calme</span></label>
+  </div>
+</div>
+
+<script src="../maison.js"></script>
+<script type="module">
+import { world, step, shift, rotate, drop, boom, landing, value, full, W as C, H as R } from './rules.js';
+import { $, rnd, storage, options, record, best, audio, tone, bang, buzz, sharing, ctx, view, disc, poly, box, burst, float, clearTexts, effects } from '../commun.js';
+const store = storage('boum'), INK = '#2a1420', FIRE = ['#fff4d6', '#ffd23f', '#ff8a1f', '#e8362b'], fmt = n => n.toLocaleString('fr-FR').replace(/\s/g, '\u00a0');
+// façade, ombre de la façade (pas de rouge : il est réservé à la dynamite)
+const WALL = [null, ['#4fb3e8', '#2f8cc4'], ['#7fce5a', '#58a637'], ['#f4a9c4', '#dc7fa2'], ['#f5e3b8', '#d9c186'], ['#a78bea', '#8263cf'], ['#3fc6b0', '#23a08b'], ['#f3f0ea', '#cfc8bd'], ['#6f86d6', '#4e64b4'], ['#c8d94a', '#a3b52b'], ['#e7a463', '#c98141']];
+
+let state = 'home', paused = false, w = world(), endAt = -1e3, shake = 0, flash = 0, grab = null, fall = null, smoke = [], rings = [], joy = 0, tick = 0, heat = 0, bump = 0;
+const plan = () => { // tout tient à l'écran : plateau au centre, détonateur dessous (ou à droite si le téléphone est couché)
+  const { W, H } = view, low = H <= 480, top = low ? 14 : 72, foot = low ? 14 : 124, c = Math.floor(Math.min((W - 28) / C, (H - top - foot) / R)), x = (W - c * C) / 2;
+  return { c, x, y: top + (H - top - foot - c * R) / 2, low, man: low ? [Math.max(60, x - 70), H - 4] : [W / 2 - Math.min(W - 24, 420) / 2 + 42, H - 10] };
+};
+function label() {
+  const n = w.pot, b = $('boom'); b.className = n ? 'hot' : '';
+  b.innerHTML = n ? `BOUM ! ${fmt(value(n))}<small>1 ligne de plus : ${fmt(value(n + 1))}</small>` : 'BOUM<small>Remplis une ligne</small>'; $('score').textContent = fmt(w.score);
+}
+function start() {
+  if (performance.now() - endAt < 700) return;
+  audio(); w = world(); state = 'play'; paused = false; grab = fall = null; smoke = []; rings = []; clearTexts(); tick = joy = 0; $('panel').hidden = true; $('hud').hidden = $('boom').hidden = false; label();
+}
+addEventListener('restart', () => { endAt = -1e3; state = 'home'; start(); }); // bouton de maison.js
+function run(list) {
+  for (const e of list) {
+    const p = plan();
+    if (e.type === 'land') { bang(.07, .16, 700); bump = 1; }
+    if (e.type === 'charge') { [0, 4, 7].forEach((k, i) => setTimeout(tone, i * 60, 260 * 2 ** ((k + e.n * 2) / 12), 300 * 2 ** ((k + e.n * 2) / 12), .16)); buzz(15 * e.n); float(e.n === 1 ? 'Chargé !' : `Charge ×${e.n}`, view.W / 2, p.y + p.c * 4, '#ffd23f', 24 + Math.min(e.n, 8) * 3); label(); }
+    if (e.type === 'over') over();
+  }
+}
+function over() {
+  state = 'over'; clearTexts(); endAt = performance.now(); tone(300, 50, .8, 'sawtooth', .2); bang(.5, .5, 600); buzz([80, 40, 120]); shake = 1;
+  const r = record(store, w.score); $('hud').hidden = $('boom').hidden = true;
+  $('title').textContent = fmt(w.score); $('msg').textContent = (w.lost ? `Trop gourmand\u00a0! ${fmt(w.lost)} points de dynamite, perdus. ` : 'Plus de place. ') + (r.record ? 'Nouveau record\u00a0!' : `Ton record : ${fmt(r.best)}.`);
+  $('tap').textContent = 'Encore une'; sharing(`${fmt(w.score)} points à BOUM${w.best > 1 ? `, dont ${w.best} lignes d’un seul coup` : ''}. Tu oses attendre plus longtemps ?`); $('panel').hidden = false;
+}
+function blast() {
+  if (state !== 'play' || paused) return; const e = boom(w); if (!e) return; const p = plan(), calm = $('calm').checked, big = Math.min(e.n, 8);
+  // les étages du dessus s'écroulent : chacun part de sa hauteur d'avant
+  const left = Array.from({ length: R }, (_, y) => y).filter(y => !e.rows.includes(y)); fall = { t: calm ? 9 : -.1, off: Array.from({ length: R }, (_, y) => y < e.rows.length ? 0 : y - left[y - e.rows.length]) };
+  bang(.5, Math.min(.9, .4 + big * .08), 900 + big * 260); tone(130, 28, .4 + big * .1, 'sine', .45); buzz([40, 20, 35 * big]); shake = Math.min(1.7, .45 + big * .2); flash = calm ? 0 : Math.min(.75, .2 + big * .1); joy = 1.3;
+  e.rows.forEach((y, i) => setTimeout(() => { const yy = p.y + (y + .5) * p.c; for (let x = 0; x < C; x += 2) burst(p.x + (x + 1) * p.c, yy, FIRE, 5, 200 + big * 45); if (!calm) for (let k = 0; k < 6; k++) smoke.push({ x: p.x + Math.random() * p.c * C, y: yy, vx: (Math.random() - .5) * 240, vy: -Math.random() * 130, r: p.c * (.5 + Math.random() * .7), t: 0 }); if (i) bang(.2, .35, 1500); }, i * 45));
+  rings.push({ y: p.y + (e.rows[0] + e.rows.at(-1) + 1) / 2 * p.c, t: 0, n: big });
+  float('+' + fmt(e.points), view.W / 2, p.y + p.c * 5.5, '#ffd23f', Math.min(64, 32 + e.n * 6), 1.5); if (e.n >= 4) float(['Énorme !', 'Monstrueux !', 'APOCALYPSE !'][Math.min(2, e.n - 4)], view.W / 2, p.y + p.c * 2.8, '#fff', 32, 1.5); label();
+}
+$('boom').addEventListener('pointerdown', e => { e.preventDefault(); blast(); }); $('boom').onclick = e => e.detail === 0 && blast();
+function resume() { paused = false; $('panel').hidden = true; $('hud').hidden = $('boom').hidden = false; }
+$('stage').onclick = () => { if (paused) resume(); else if (state !== 'play') start(); };
+document.addEventListener('visibilitychange', () => { if (!document.hidden || state !== 'play') return; paused = true; grab = null; $('title').textContent = 'Pause'; $('msg').textContent = 'Le chantier t’attend.'; $('tap').textContent = 'Reprendre'; $('share').hidden = $('boom').hidden = true; $('panel').hidden = false; });
+
+// glisser : déplacer. toucher : tourner. balayer vers le bas : lâcher
+const live = () => state === 'play' && !paused;
+$('stage').addEventListener('pointerdown', e => { if (live() && e.isPrimary) grab = { n: w.placed, x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, used: false, tr: [] }; });
+addEventListener('pointermove', e => {
+  if (!grab || !live() || !e.isPrimary) return;
+  const now = performance.now(); grab.tr = grab.tr.filter(p => now - p.t < 90); grab.tr.push({ y: e.clientY, t: now });
+  if (grab.n !== w.placed) { if (grab.used) return; grab.n = w.placed; } // un geste ne déborde pas sur la pièce suivante
+  const c = Math.min(plan().c, 44);
+  for (let d; Math.abs(d = e.clientX - grab.x) > c * .75;) { grab.used = true; if (shift(w, Math.sign(d))) tone(300, 330, .03, 'square', .04); grab.x += Math.sign(d) * c; }
+  for (; e.clientY - grab.y > c * 1.1;) { grab.used = true; shift(w, 0, 1); grab.y += c; }
+});
+const turn = () => rotate(w) && tone(520, 640, .05, 'triangle', .1);
+addEventListener('pointerup', e => {
+  if (!grab || !e.isPrimary) return;
+  const g = grab, now = performance.now(), f = g.tr.find(p => now - p.t < 90); grab = null; if (!live() || g.n !== w.placed) return;
+  const dy = e.clientY - g.y0, dx = Math.abs(e.clientX - g.x0);
+  if (f && (e.clientY - f.y) / Math.max(8, now - f.t) > .7 && dy > 40 && dy > dx * 1.2) return run(drop(w));
+  if (!g.used && Math.hypot(dx, dy) < 14) turn();
+});
+addEventListener('pointercancel', () => { grab = null; }); addEventListener('contextmenu', e => e.preventDefault());
+addEventListener('keydown', e => {
+  if (!live() || e.target.closest?.('#nav,#panel')) return;
+  const f = { ArrowLeft: () => shift(w, -1), ArrowRight: () => shift(w, 1), ArrowDown: () => shift(w, 0, 1), ArrowUp: () => e.repeat || turn(), ' ': () => e.repeat || run(drop(w)), Enter: () => e.repeat || blast() }[e.key]; if (f) { e.preventDefault(); f(); }
+});
+
+// --- dessin
+function flat(x, y, c, k, id) { // un appartement : façade, fenêtre, et parfois quelqu'un
+  const [a, b] = WALL[k], u = c / 30; ctx.fillStyle = b; box(x + .5, y + .5, c - 1, c - 1, 3 * u); ctx.fillStyle = a; box(x + .5, y + .5, c - 1, c - 4 * u, 3 * u);
+  const v = Math.floor(rnd(id * 3.7 + k) * 7); ctx.fillStyle = INK; box(x + 7 * u, y + 5 * u, 16 * u, 17 * u, v === 1 ? 8 * u : 2 * u); ctx.fillStyle = v === 2 || v === 5 ? '#5a4a78' : '#fff0a8'; box(x + 9 * u, y + 7 * u, 12 * u, 13 * u, v === 1 ? 6 * u : 1);
+  ctx.fillStyle = INK; if (v === 3) { disc(x + 15 * u, y + 17 * u, 4 * u); poly(x + 11 * u, y + 16 * u, x + 11.5 * u, y + 10.5 * u, x + 15 * u, y + 14 * u); poly(x + 19 * u, y + 16 * u, x + 18.5 * u, y + 10.5 * u, x + 15 * u, y + 14 * u); } // un chat
+  else if (v === 4) { ctx.fillStyle = '#3f9b4a'; disc(x + 15 * u, y + 14 * u, 4 * u); ctx.fillStyle = '#b5542c'; box(x + 12 * u, y + 16 * u, 6 * u, 4 * u); } else { box(x + 14.2 * u, y + 7 * u, 1.6 * u, 13 * u); if (v === 6) box(x + 9 * u, y + 12.500 * u, 12 * u, 1.6 * u); }
+}
+function dynamite(x, y, c, lit) { const u = c / 30; for (let i = 0; i < 3; i++) { ctx.fillStyle = '#8f0f22'; box(x + i * 10 * u, y + 1, 10 * u, c - 2, 3 * u); ctx.fillStyle = lit ? '#ff5a3c' : '#e02a35'; box(x + i * 10 * u + 1, y + 1, 7 * u, c - 2, 3 * u); } ctx.fillStyle = '#fff4d6'; ctx.fillRect(x, y + 10 * u, c, 10 * u); ctx.fillStyle = INK; ctx.fillRect(x, y + 14 * u, c, 2 * u); }
+function worker(x, y, s, mood, t) { // mood : 'ok', 'peur', 'joie', 'suie'
+  ctx.save(); ctx.translate(x, y); ctx.scale(s, s); const soot = mood === 'suie', skin = soot ? '#4a3a3a' : '#e9a877', fear = mood === 'peur', j = fear ? Math.sin(t / 28) * 1.2 : 0; ctx.translate(j, 0);
+  ctx.fillStyle = INK; box(-29, -38, 58, 46, 14); ctx.fillStyle = soot ? '#6b4a35' : '#ff7a1a'; box(-26, -35, 52, 44, 12); ctx.fillStyle = '#fff4d6'; box(-16, -34, 6, 40); box(10, -34, 6, 40);
+  ctx.fillStyle = INK; disc(0, -56, 25, 26); ctx.fillStyle = skin; disc(0, -56, 22, 23);
+  ctx.fillStyle = INK; const blink = t % 3100 < 110; for (const q of [-1, 1]) { if (fear || soot) { ctx.fillStyle = '#fff'; disc(q * 8, -55, 6.5); ctx.fillStyle = INK; disc(q * 8, -55, fear ? 2.2 : 2.8); } else if (mood === 'joie') { ctx.lineWidth = 3.5; ctx.strokeStyle = INK; ctx.beginPath(); ctx.arc(q * 8, -53, 4.5, Math.PI, 0); ctx.stroke(); } else disc(q * 8, -55, 3.2, blink ? .7 : 4); }
+  ctx.fillStyle = INK; if (mood === 'joie') { ctx.beginPath(); ctx.arc(0, -47, 9, 0, Math.PI); ctx.fill(); } else if (fear) { box(-9, -46, 18, 8, 3); ctx.fillStyle = '#fff'; for (let i = 0; i < 4; i++) box(-7.5 + i * 4, -44.5, 3, 5); } else if (soot) disc(0, -42, 4); else box(-6, -45, 12, 3.500, 2);
+  ctx.fillStyle = INK; ctx.beginPath(); ctx.arc(0, -64, 27, Math.PI, 0); ctx.fill(); box(-33, -68, 66, 10, 5); ctx.fillStyle = soot ? '#b9ae9d' : '#fff'; ctx.beginPath(); ctx.arc(0, -66, 23, Math.PI, 0); ctx.fill(); box(-30, -66, 60, 5, 2.5); ctx.fillStyle = '#d3202f'; box(-4, -89, 8, 22, 3);
+  const up = fear ? -54 : mood === 'joie' ? -82 - Math.abs(Math.sin(t / 90)) * 8 : -12; for (const q of [-1, 1]) { const hx = q * (fear ? 24 : mood === 'joie' ? 37 : 27); ctx.lineCap = 'round'; for (const [lw, col] of [[15, INK], [9.5, soot ? '#6b4a35' : '#ff7a1a']]) { ctx.strokeStyle = col; ctx.lineWidth = lw; ctx.beginPath(); ctx.moveTo(q * 24, -26); ctx.quadraticCurveTo(q * 40, -30, hx, up); ctx.stroke(); } ctx.fillStyle = INK; disc(hx, up, 9); ctx.fillStyle = skin; disc(hx, up, 6.3); }
+  if (fear) { ctx.fillStyle = '#6fd0f5'; const k = t / 500 % 1; disc(27, -78 + k * 20, 3, 4.5); } ctx.restore();
+}
+const mix = (a, b, k) => '#' + [0, 8, 16].map(i => Math.round(((a >> i) & 255) * (1 - k) + ((b >> i) & 255) * k) << i).reduce((p, q) => p | q).toString(16).padStart(6, '0');
+const sky = h => h < .5 ? mix(0xffc21a, 0xff8420, h * 2) : mix(0xff8420, 0xd9263a, h * 2 - 1);
+function city(t) { // au fond, la ville et sa grue
+  const { W, H } = view, u = Math.min(W, 520) / 390; ctx.fillStyle = mix(0xf0a90a, 0xa81733, heat); for (let i = -1; i * 58 * u < W; i++) { const h = (150 + rnd(i + 5) * 230) * u; ctx.fillRect(i * 58 * u, H - h, 50 * u, h); if (rnd(i) > .6) ctx.fillRect((i * 58 + 22) * u, H - h - 26 * u, 5 * u, 28 * u); }
+  const x = W * .13, y = H * .17; ctx.fillRect(x, y, 9 * u, H); ctx.fillRect(x - 40 * u, y, W * .8, 8 * u); poly(x, y, x + 4 * u, y - 34 * u, x + 9 * u, y); ctx.fillRect(x - 40 * u, y, 22 * u, 24 * u); const s = W * .8 + Math.sin(t / 1400) * 6; ctx.fillRect(s, y, 2 * u, 60 * u); ctx.fillRect(s - 9 * u, y + 60 * u, 20 * u, 14 * u);
+}
+let last = 0;
+function frame(t) {
+  const dt = Math.min(.05, (t - last) / 1000), calm = $('calm').checked; last = t;
+  if (live() && !document.hidden) { run(step(w, calm ? dt * .7 : dt)); if (w.pot >= 3 && state === 'play' && (tick -= dt) <= 0) { tick = Math.max(.16, .8 - w.pot * .09); tone(1100, 900, .03, 'square', .05); } }
+  const p = plan(), { c } = p, { W, H } = view, aim = Math.min(1, w.pot / 7); heat += (aim - heat) * Math.min(1, dt * 5); const hot = new Set(full(w)), beat = Math.sin(t / (240 - heat * 170)) > 0;
+  shake = Math.max(0, shake - dt * 2.2); flash = Math.max(0, flash - dt * 2.4); joy = Math.max(0, joy - dt); bump = Math.max(0, bump - dt * 8);
+  ctx.fillStyle = sky(heat); ctx.fillRect(0, 0, W, H); ctx.save(); if (!calm) ctx.translate((Math.random() - .5) * 26 * shake, (Math.random() - .5) * 26 * shake + bump * 2);
+  city(t);
+  // l'échafaudage, avec sa bande de danger en haut
+  ctx.fillStyle = INK; box(p.x - 8, p.y - 8, c * C + 16, c * R + 16, 8); ctx.fillStyle = '#3d2433'; for (let x = 0; x < C; x += 2) ctx.fillRect(p.x + x * c, p.y, c, c * R);
+  let peak = w.grid.findIndex(Boolean); peak = peak < 0 ? R : Math.floor(peak / C); const danger = state === 'play' && peak < 5;
+  ctx.save(); ctx.beginPath(); ctx.rect(p.x - 8, p.y - 8, c * C + 16, 8); ctx.clip(); for (let i = -1; i < 40; i++) { ctx.fillStyle = i % 2 ? INK : danger && beat ? '#ff3b30' : '#ffd23f'; poly(p.x - 8 + i * 14, p.y, p.x + 6 + i * 14, p.y, p.x + 14 + i * 14, p.y - 8, p.x + i * 14, p.y - 8); } ctx.restore();
+  ctx.save(); ctx.beginPath(); ctx.rect(p.x, p.y, c * C, c * R); ctx.clip();
+  if (danger && !calm) { ctx.fillStyle = `rgba(255,50,40,${beat ? .28 : .1})`; ctx.fillRect(p.x, p.y, c * C, c * 3); }
+  if (fall) { fall.t += dt; if (fall.t > .6) fall = null; }
+  for (let y = 0; y < R; y++) { const o = fall?.off[y] ? Math.max(0, fall.off[y] - 34 * Math.max(0, fall.t) ** 2 * 1.6) : 0; for (let x = 0; x < C; x++) { const k = w.grid[y * C + x]; if (k) hot.has(y) ? dynamite(p.x + x * c, p.y + (y - o) * c, c, beat) : flat(p.x + x * c, p.y + (y - o) * c, c, k, x * 7 + k); } }
+  if (state !== 'home') {
+    if (live()) for (const [x, y] of landing(w)) { ctx.strokeStyle = '#fff4d6aa'; ctx.lineWidth = 2; ctx.beginPath(); ctx.roundRect(p.x + x * c + 3, p.y + y * c + 3, c - 6, c - 6, 4); ctx.stroke(); }
+    w.piece.cells.forEach(([x, y], i) => flat(p.x + x * c, p.y + y * c, c, w.piece.k, i * 5 + w.placed));
+  }
+  for (const y of hot) { const x = p.x + (t / 5 + y * 90) % (c * C); ctx.fillStyle = '#ffd23f'; disc(x, p.y + (y + .5) * c, 5 + Math.random() * 3); ctx.fillStyle = '#fff'; disc(x, p.y + (y + .5) * c, 3); } // la mèche
+  if (state === 'over') { ctx.fillStyle = '#2a1420a0'; ctx.fillRect(p.x, p.y, c * C, c * R); } ctx.restore();
+  rings = rings.filter(r => { r.t += dt * 2.4; ctx.strokeStyle = '#fff4d6'; ctx.globalAlpha = Math.max(0, 1 - r.t); ctx.lineWidth = 22 * (1 - r.t) + 1; ctx.beginPath(); ctx.ellipse(W / 2, r.y, c * (2 + r.n) * (.4 + r.t * 1.6), c * (1 + r.n * .7) * (.4 + r.t * 1.6), 0, 0, 7); ctx.stroke(); return r.t < 1; });
+  smoke = smoke.filter(q => { q.t += dt; q.x += q.vx * dt; q.y += q.vy * dt; q.vx *= .96; ctx.globalAlpha = Math.max(0, .85 - q.t); ctx.fillStyle = q.t < .12 ? '#ffd23f' : q.t < .25 ? '#ff8a1f' : '#f3dcb0'; disc(q.x, q.y, q.r * (.6 + q.t * 1.3)); return q.t < .85; }); ctx.globalAlpha = 1;
+  if (state !== 'home') worker(...p.man, p.low ? .8 : .95, state === 'over' ? 'suie' : joy ? 'joie' : w.pot >= 4 || danger ? 'peur' : 'ok', t);
+  ctx.restore();
+  if (state === 'play') { const n = w.next.cells, k = 15, x0 = W - 20 - k * (Math.max(...n.map(q => q[0])) + 1); for (const [x, y] of n) flat(x0 + x * k, 20 + y * k, k, w.next.k, 0); }
+  effects(dt, 'Jeu', INK);
+  if (flash) { ctx.fillStyle = `rgba(255,244,214,${flash})`; ctx.fillRect(0, 0, W, H); }
+  requestAnimationFrame(frame);
+}
+function home() { if (state !== 'home') return; const b = best(store); $('msg').textContent = 'Chaque ligne pleine devient de la dynamite. Fais sauter quand tu veux : plus tu attends, plus ça rapporte. Trop tard, tu perds tout.' + (b ? ` Ton record : ${fmt(b)}.` : ''); }
+for (let y = 6; y < R; y++) for (let x = 0; x < C; x++) if (y === 9 || y === 8 || y > 6 && (x * 7 + y * 5) % 11 > 3 || (x === 2 || x === 5)) w.grid[y * C + x] = 1 + (x * 3 + y * 7) % 10; // vitrine
+w.pot = full(w).length; options(store, home); home(); requestAnimationFrame(frame);
+navigator.serviceWorker?.register('../sw.js').catch(() => {});
+</script>
+</body>
+</html>

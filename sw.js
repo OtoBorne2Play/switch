@@ -1,6 +1,6 @@
 // Hors ligne : on sert le cache tout de suite et on le rafraîchit derrière.
 // Une mise à jour apparaît donc au lancement suivant ; on contourne le cache du navigateur, qui la retarderait.
-const GAMES = ['switch', 'stack', 'aimant', 'bulle', 'range', 'planque', 'canarde', 'ombre'];
+const GAMES = ['switch', 'stack', 'aimant', 'bulle', 'range', 'planque', 'canarde', 'ombre', 'boum'];
 const FILES = ['', 'rules.js', 'font.woff2', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png'].flatMap(f => GAMES.map(g => `${g}/${f}`))
   .concat('./', 'maison.js', 'commun.js', 'commun.css', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png');
 self.addEventListener('install', e => e.waitUntil(caches.open('switch').then(c => c.addAll(FILES.map(f => new Request(f, { cache: 'reload' }))))));

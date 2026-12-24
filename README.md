@@ -1,6 +1,6 @@
 # Encore une !
 
-Huit petits jeux mobiles, sans pub, sans compte, sans traceur, jouables hors ligne.
+Neuf petits jeux mobiles, sans pub, sans compte, sans traceur, jouables hors ligne.
 
 - Jouer en local : `python3 -m http.server`, puis http://localhost:8000
 - Tester les règles d'un jeu : `node <dossier>/test.mjs`
@@ -34,3 +34,7 @@ Stand de tir de fête foraine : trois rangées de cibles défilent, une commande
 ## Contre mon ombre (`ombre/`)
 
 Combat à un bouton : toucher pour sauter, toucher encore pour foncer, un coup suffit. L'ombre retient les coups gagnants du joueur et les lui ressert. Un orbe donne un spécial (boule de feu, bouclier, clone, météore) ; gagner avec, c'est se le faire voler. Un coup en pleine tête donne le pied de feu à la manche suivante. Mode deux joueurs sur le même téléphone. Équilibrage vérifié par des robots : `node ombre/test.mjs`.
+
+## BOUM (`boum/`)
+
+Des blocs tombent, mais une ligne pleine ne disparaît pas : elle devient de la dynamite. Le joueur choisit quand tout faire sauter ; si la pile touche le haut, la charge est perdue. Équilibrage de la gourmandise vérifié par des robots : `node boum/test.mjs`.
