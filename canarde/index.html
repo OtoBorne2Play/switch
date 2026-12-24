@@ -99,6 +99,7 @@ $('stage').addEventListener('click', e => { if (e.detail === 0 && state !== 'pla
 let keys = false;
 addEventListener('keydown', e => { if (state === 'play' && !e.repeat && '123'.includes(e.key)) { keys = true; const l = LINES[e.key - 1]; fire({ x: 0, y: l.y - 34 * l.z }); } });
 addEventListener('contextmenu', e => e.preventDefault());
+addEventListener('keep', () => (state === 'play' || state === 'pause') && record(store, w.score));
 addEventListener('restart', () => { state = 'home'; start(); }); // bouton de maison.js
 document.addEventListener('visibilitychange', () => {
   if (!document.hidden || state !== 'play') return;

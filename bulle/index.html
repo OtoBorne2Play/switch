@@ -97,6 +97,7 @@ $('stage').addEventListener('keydown', e => { if ((e.key === ' ' || e.key === 'E
 addEventListener('keyup', e => { if (e.key === ' ' || e.key === 'Enter') release(); });
 addEventListener('blur', release);
 addEventListener('contextmenu', e => e.preventDefault());
+addEventListener('keep', () => (state === 'play' || state === 'pause') && record(store, w.score));
 addEventListener('restart', () => { state = 'home'; press(); release(); }); // bouton de maison.js
 document.addEventListener('visibilitychange', () => {
   if (!document.hidden) return;

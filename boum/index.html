@@ -65,6 +65,7 @@ function start() {
   if (performance.now() - endAt < 700) return;
   audio(); w = world(); state = 'play'; paused = false; grab = fall = null; smoke = []; rings = []; clearTexts(); tick = joy = 0; $('panel').hidden = true; $('hud').hidden = $('boom').hidden = false; label(); measure();
 }
+addEventListener('keep', () => state === 'play' && record(store, w.score));
 addEventListener('restart', () => { endAt = -1e3; state = 'home'; start(); }); // bouton de maison.js
 function run(list) {
   for (const e of list) {

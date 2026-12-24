@@ -159,6 +159,7 @@ addEventListener('keydown', e => {
 });
 addEventListener('contextmenu', e => e.preventDefault());
 let lastMode = 'solo';
+addEventListener('keep', () => mode === 'solo' && record(store, won));
 addEventListener('restart', () => { begin(mode === 'home' ? lastMode : mode); $('modes').hidden = $('who').hidden = false; }); // bouton de maison.js
 document.addEventListener('visibilitychange', () => { if (!document.hidden || mode === 'home') return; paused = true; $('title').textContent = 'Pause'; $('msg').textContent = 'Touche l’écran pour reprendre.'; $('share').hidden = $('modes').hidden = $('who').hidden = true; $('panel').hidden = false; });
 

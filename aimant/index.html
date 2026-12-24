@@ -89,6 +89,7 @@ const SCALE = [0, 2, 4, 7, 9, 12, 14, 16, 19, 21, 24];
 let state = 'home', w = world(), finger = false, overAt = 0, beep = 0;
 let stuck = [], bits = [], texts = [], shake = 0;
 const bestKey = () => 'best' + ($('calm').checked ? ':calme' : '');
+function keep(s) { const best = store.get(bestKey(), 0); if (s > best) store.set(bestKey(), s); if (s) store.set('last', s); return best; } // renvoie l'ancien record
 const float = (text, x, y, color = '#fff6e6', size = 24) => texts.push({ text, x, y, color, size, t: 0 });
 function burst(x, y, colors, n, v) {
   if ($('calm').checked) n = Math.min(n, 5);
@@ -126,8 +127,7 @@ const HANDLE = {
   event(e) { float(e.name, 0, 120, '#ffc93c', 26); tone(500, 1000, .25, 'square', .1); },
   over() {
     state = 'over'; overAt = performance.now(); finger = false; stuck = []; texts = [];
-    const s = w.score, best = store.get(bestKey(), 0);
-    if (s > best) store.set(bestKey(), s);
+    const s = w.score, best = keep(s);
     $('title').textContent = s;
     $('msg').textContent = s > best ? 'Nouveau record ! Touche l’eau pour rejouer.' : `Batterie vide. Ton record : ${best}. Touche l’eau pour rejouer.`;
     $('panel').hidden = false; $('share').hidden = false; $('share').textContent = 'Partager';
@@ -149,6 +149,7 @@ $('stage').addEventListener('keydown', e => { if ((e.key === ' ' || e.key === 'E
 addEventListener('keyup', e => { if (e.key === ' ' || e.key === 'Enter') release(); });
 addEventListener('blur', release);
 addEventListener('contextmenu', e => e.preventDefault());
+addEventListener('keep', () => (state === 'play' || state === 'pause') && keep(w.score));
 addEventListener('restart', () => { state = 'home'; press(); release(); }); // bouton de maison.js
 document.addEventListener('visibilitychange', () => {
   if (!document.hidden) return;

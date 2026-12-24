@@ -18,10 +18,11 @@ export function options(store, onChange) {
     onChange();
   });
 }
-// Enregistre le score et renvoie { best, record }
+// Enregistre le score (record et dernier) et renvoie { best, record }
 export function record(store, score) {
   const key = 'best' + ($('calm').checked ? ':calme' : ''), best = store.get(key, 0);
   if (score > best) store.set(key, score);
+  if (score) store.set('last', score);
   return { best, record: score > best };
 }
 export const best = store => store.get('best' + ($('calm').checked ? ':calme' : ''), 0);

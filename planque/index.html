@@ -134,6 +134,7 @@ addEventListener('keydown', e => {
   if (a) run(shoot(w, a.id), { x: PLACES[a.slot].x, y: PLACES[a.slot].y - 50 });
 });
 addEventListener('contextmenu', e => e.preventDefault());
+addEventListener('keep', () => (state === 'play' || state === 'pause') && record(store, w.score));
 addEventListener('restart', () => { state = 'home'; start(); }); // bouton de maison.js
 document.addEventListener('visibilitychange', () => {
   if (!document.hidden || state !== 'play') return;

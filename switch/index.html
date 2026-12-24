@@ -268,9 +268,14 @@ function lightsOff(title, msg) {
   $('go').focus({ preventScroll: true });
 }
 
+function keep() { // renvoie l'ancien record
+  const key = bestKey(g.mode, g.day, g.calm), best = store.get(key, 0);
+  if (g.score > best) store.set(key, g.score);
+  if (g.score) store.set('last', g.score);
+  return best;
+}
 function over() {
-  const key = bestKey(g.mode, g.day, g.calm), best = store.get(key, 0), record = g.score > best;
-  if (record) store.set(key, g.score);
+  const best = keep(), record = g.score > best;
   const label = g.mode === 'jour' ? 'record du jour' : 'record';
   lightsOff(g.score, record ? `Nouveau ${label} !` : `Ton ${label} : ${best}`);
   if (record) [0, 4, 7, 12].forEach((s, i) => setTimeout(tone, i * 90, 440 * 2 ** (s / 12)));
@@ -352,6 +357,7 @@ addEventListener('keydown', e => {
 addEventListener('contextmenu', e => { if (g) e.preventDefault(); });
 
 // Appel, notification, autre appli : pause, on rejoue le même tour au retour
+addEventListener('keep', () => g && keep());
 addEventListener('restart', () => { stop(); start(); next(); }); // bouton de maison.js
 document.addEventListener('visibilitychange', () => {
   if (!document.hidden || !g) return;

@@ -68,6 +68,7 @@ let state = 'home'; // home, play, pause, over
 let floors, m, streak, event, eventLeft, calm, falling = [], rings = [], overAt = 0, msgTimer;
 const score = () => floors.length - 1;
 const bestKey = () => 'best' + ($('calm').checked ? ':calme' : '');
+function keep(s) { const best = store.get(bestKey(), 0); if (s > best) store.set(bestKey(), s); if (s) store.set('last', s); return best; } // renvoie l'ancien record
 
 function say(text, ms) {
   clearTimeout(msgTimer);
@@ -121,8 +122,7 @@ function over() {
   falling.push({ ...m, y: floors.length * HEIGHT, vx: m.dir * 40, vy: 0, a: 0, va: m.dir * 1.5 });
   m = null;
   tone(200, 60, .45, 'sawtooth'); buzz([40, 40, 60]);
-  const s = score(), best = store.get(bestKey(), 0);
-  if (s > best) store.set(bestKey(), s);
+  const s = score(), best = keep(s);
   say(s > best ? 'Nouveau record ! Tape pour rejouer' : `Ton record : ${best}. Tape pour rejouer`);
   $('stage').ariaLabel = 'Rejouer';
   $('opts').hidden = false; $('share').hidden = false;
@@ -142,6 +142,7 @@ function act() {
 }
 $('stage').addEventListener('pointerdown', act);
 $('stage').addEventListener('click', e => { if (e.detail === 0) act(); }); // clavier, lecteur d'écran
+addEventListener('keep', () => (state === 'play' || state === 'pause') && keep(score()));
 addEventListener('restart', () => { state = 'home'; play(); }); // bouton de maison.js
 document.addEventListener('visibilitychange', () => {
   if (document.hidden && state === 'play') { state = 'pause'; $('title').textContent = 'Pause'; say('Tape pour reprendre'); }

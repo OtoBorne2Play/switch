@@ -34,6 +34,7 @@ main>:focus-visible{outline:5px solid var(--fg,var(--ink));outline-offset:-9px}
 h2{margin:0;font-weight:400;font-size:clamp(24px,7.4vw,36px);line-height:1.1}
 main p{margin:5px 0 0;font-size:15px;text-wrap:balance}
 main b{margin-top:auto;font-weight:400;font-size:15px}
+main small{display:block;font-size:13px;line-height:1.2}
 main b:not(:empty){translate:0 6px;padding:4px 12px;border-radius:20px;background:var(--fg,var(--ink));color:var(--bg)}
 footer{padding:20px 20px calc(24px + env(safe-area-inset-bottom));text-align:center;font-size:16px}
 @media (min-width:760px){main{grid-template-columns:repeat(5,minmax(0,1fr))}h2{font-size:clamp(24px,2.7vw,38px)}}
@@ -45,9 +46,9 @@ footer{padding:20px 20px calc(24px + env(safe-area-inset-bottom));text-align:cen
 <main id="games"></main>
 <footer>Sans pub, sans compte. Tes records restent sur ton téléphone.</footer>
 <script type="module">
-// dossier, nom, accroche, fond (celui de l'icône), couleur du texte, clé du record si ce n'est pas « best »
+// dossier, nom, accroche, fond (celui de l'icône), couleur du texte
 const GAMES = [
-  ['switch', 'Switch', 'La règle change tout le temps', '#ffa9c6', '', 'best:libre'],
+  ['switch', 'Switch', 'La règle change tout le temps', '#ffa9c6'],
   ['ombre', 'Contre mon ombre', 'Elle apprend tes coups', '#ff5a36'],
   ['aimant', 'Aimant', 'Attire tout, sauf la mine', '#1ea0d6'],
   ['planque', 'Planque !', 'Vise les bandits, pas la mamie', '#5cc4c0'],
@@ -58,12 +59,13 @@ const GAMES = [
   ['stack', 'Stack Rush', 'Un gâteau jusqu’à l’espace', '#8fd0d4'],
 ];
 const read = k => { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } };
-const best = (dir, key = 'best') => read(`${dir}:${key}`) || read(`${dir}:${key}:calme`);
+const best = dir => { try { return Math.max(0, ...Object.keys(localStorage).filter(k => k.startsWith(dir + ':best')).map(k => +read(k) || 0)); } catch { return 0; } }; // tous modes confondus
+const fmt = n => n.toLocaleString('fr-FR');
 
 function show() {
-  document.getElementById('games').innerHTML = GAMES.map(([dir, name, pitch, bg, fg, key]) => {
-    const b = Number(best(dir, key)) || 0;
-    return `<a href="${dir}/" style="--bg:${bg}${fg ? `;--fg:${fg}` : ''}"><img src="${dir}/icon-512.png" alt="" width="512" height="512"><h2 style="font-family:${dir}">${name}</h2><p>${pitch}</p><b>${b ? `Record ${b}` : ''}</b></a>`;
+  document.getElementById('games').innerHTML = GAMES.map(([dir, name, pitch, bg, fg]) => {
+    const b = best(dir), last = +read(dir + ':last') || 0;
+    return `<a href="${dir}/" style="--bg:${bg}${fg ? `;--fg:${fg}` : ''}"><img src="${dir}/icon-512.png" alt="" width="512" height="512"><h2 style="font-family:${dir}">${name}</h2><p>${pitch}</p><b>${b ? `Record ${fmt(b)}${last ? `<small>Dernier ${fmt(last)}</small>` : ''}` : ''}</b></a>`;
   }).join('') + `<button id="any" style="--bg:#fff3dc"><svg viewBox="0 0 100 100" aria-hidden="true"><g transform="rotate(-10 50 50)"><rect x="20" y="24" width="60" height="60" rx="13" fill="#2b1433"/><rect x="20" y="18" width="60" height="60" rx="13" fill="#fff"/><g fill="#ff6251"><circle cx="35" cy="33" r="6"/><circle cx="65" cy="33" r="6"/><circle cx="50" cy="48" r="6"/><circle cx="35" cy="63" r="6"/><circle cx="65" cy="63" r="6"/></g></g></svg><h2>Surprends-moi</h2><p>Pas envie de choisir ?</p></button>`;
   document.getElementById('any').onclick = () => { // jamais deux fois le même de suite
     let last; try { last = sessionStorage.getItem('last'); } catch { /* tant pis */ }
