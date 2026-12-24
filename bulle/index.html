@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Bulle</title>
+<meta name="description" content="Gonfle la plus grosse bulle de chewing-gum, lâche avant qu'elle éclate. 10 secondes, sans pub.">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#ffd23f">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="stylesheet" href="../commun.css">
+<style>
+@font-face{font-family:Jeu;src:url(font.woff2) format("woff2");font-display:swap}
+/* les chiffres de Modak sont presque bouchés : ceux de Chango se lisent mieux */
+@font-face{font-family:Jeu;src:url(../aimant/font.woff2) format("woff2");font-display:swap;unicode-range:U+2B-2C,U+30-39}
+:root{color-scheme:light;--ink:#3b1a4a;--light:#fff;--accent:#e01e7b}
+body{background:#ffd23f}
+#hud{font-size:38px}
+#left.low{color:#d4145a}
+h1{font-size:clamp(80px,31vw,150px);line-height:.8}
+#title.points{font-size:clamp(60px,20vw,110px);line-height:1}
+@media (max-height:480px){h1,#title.points{font-size:44px;line-height:1}}
+</style>
+</head>
+<body>
+<canvas id="c" aria-hidden="true"></canvas>
+<button id="stage" aria-label="Maintenir pour gonfler"></button>
+<div id="hud"><div id="score">0</div><div id="left" aria-hidden="true">10</div></div>
+<div id="panel">
+  <div aria-live="polite"><h1 id="title">Bulle</h1><p id="msg"></p></div>
+  <div id="opts">
+    <button id="share" hidden>Partager</button>
+    <label><input type="checkbox" id="sound"><span>Son</span></label>
+    <label><input type="checkbox" id="calm"><span>Mode calme</span></label>
+  </div>
+</div>
+
+<script type="module">
+import { world, step, stress, ANIMALS } from './rules.js';
+import { $, SCALE, storage, options, record, best, audio, tone, buzz, sharing, ctx, view, disc, poly, box, burst, float, clearTexts, effects } from '../commun.js';
+const store = storage('bulle');
+const GUM = '#ff5fa8', GUM_DARK = '#e01e7b', INK = '#3b1a4a';
+const LOOK = {
+  lapin:      { bg: '#ff9f5e', fur: '#ffffff', dark: '#e3dcec', snout: '#ffe3ec' },
+  chat:       { bg: '#ffd23f', fur: '#7f88b0', dark: '#626a94', snout: '#e8ebfa' },
+  ours:       { bg: '#8fe0bd', fur: '#a5623a', dark: '#824827', snout: '#f0cfa4' },
+  grenouille: { bg: '#8ccfff', fur: '#5fbf4a', dark: '#439a33', snout: '#c9ec9a' },
+};
+
+let state = 'home', w = world(), finger = false, overAt = 0, streak = 0;
+let flying = [], splat = 0, happy = 0, pop = 1, squeak = 0;
+
+function press() {
+  if (state === 'over' && performance.now() - overAt < 700) return; // un doigt en retard ne relance pas
+  audio(); finger = true;
+  if (state === 'play') return;
+  if (state !== 'pause') { w = world(Math.random, $('calm').checked); streak = splat = 0; flying = []; clearTexts(); }
+  state = 'play'; $('panel').hidden = true;
+}
+const release = () => { finger = false; };
+
+const mouth = () => ({ x: view.W / 2, y: view.H * .36 });
+const radius = size => size * 118 * view.s;
+const EVENTS = {
+  next() { splat = 0; pop = 0; },
+  bank(e) {
+    const m = mouth(), r = radius(e.size);
+    flying.push({ x: m.x, y: m.y + r * .72, r, t: 0, side: Math.random() - .5 });
+    happy = .3; streak = e.perfect ? streak + 1 : 0;
+    float('+' + e.points, m.x, m.y + r * .8, '#fff', 34 + e.size * 22);
+    if (e.perfect) { float('Pile poil ! +1 s', m.x, view.H * .8, '#fff', 34); tone(440 * 2 ** (SCALE[Math.min(streak, 10)] / 12), 880 * 2 ** (SCALE[Math.min(streak, 10)] / 12), .2); buzz([10, 30, 10]); }
+    else tone(420, 640, .12);
+  },
+  pop(e) {
+    const m = mouth(), r = radius(e.size);
+    splat = 1; streak = 0;
+    burst(m.x, m.y + r * .7, [GUM, GUM_DARK, '#ff9ccb'], 26, 260);
+    float('Splotch !', m.x, view.H * .8, '#fff', 40);
+    tone(900, 60, .18, 'square', .25); buzz([50, 20, 50]);
+  },
+  over() {
+    state = 'over'; overAt = performance.now(); finger = false;
+    const r = record(store, w.score);
+    $('title').textContent = w.score; $('title').className = 'points';
+    $('msg').textContent = (r.record ? 'Nouveau record !' : `Ton record : ${r.best}.`) + ' Touche pour rejouer.';
+    $('panel').hidden = false;
+    sharing(`${w.score} points de chewing-gum à Bulle. Tu fais mieux ?`);
+    tone(500, 180, .35);
+  },
+};
+
+$('stage').addEventListener('pointerdown', e => { if (e.isPrimary) press(); });
+for (const t of ['pointerup', 'pointercancel']) addEventListener(t, e => { if (e.isPrimary) release(); });
+$('stage').addEventListener('keydown', e => { if ((e.key === ' ' || e.key === 'Enter') && !e.repeat) press(); });
+addEventListener('keyup', e => { if (e.key === ' ' || e.key === 'Enter') release(); });
+addEventListener('blur', release);
+addEventListener('contextmenu', e => e.preventDefault());
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden) return;
+  release();
+  if (state !== 'play') return;
+  state = 'pause';
+  $('title').textContent = 'Pause'; $('title').className = ''; $('msg').textContent = 'Touche pour reprendre.'; $('share').hidden = true; $('panel').hidden = false;
+});
+
+function bubble(x, y, r, k, t) {
+  if (r < 2) return;
+  const wob = 1 + Math.sin(t / 45) * .035 * k;
+  ctx.save(); ctx.translate(x, y); ctx.scale(wob, 2 - wob);
+  ctx.fillStyle = GUM_DARK; disc(0, 0, r);
+  ctx.fillStyle = GUM; disc(-r * .04, -r * .05, r * .93);
+  ctx.fillStyle = '#ff9ccb'; disc(-r * .1, -r * .12, r * .72);
+  ctx.fillStyle = '#fff'; ctx.save(); ctx.rotate(-.7); disc(0, -r * .62, r * .24, r * .11); ctx.restore(); disc(r * .5, r * .42, r * .07);
+  ctx.restore();
+}
+function ears(kind, c, k) {
+  ctx.fillStyle = c.fur;
+  if (kind === 'lapin') for (const d of [-1, 1]) {
+    ctx.save(); ctx.translate(d * 38, -78); ctx.rotate(d * (.12 + k * .5)); ctx.fillStyle = c.fur; disc(0, -48, 21, 62); ctx.fillStyle = '#ffb3cf'; disc(0, -44, 10, 44); ctx.restore();
+  } else if (kind === 'chat') for (const d of [-1, 1]) {
+    ctx.fillStyle = c.fur; poly(d * 92, -30, d * 86, -128 + k * 14, d * 22, -84); ctx.fillStyle = '#ffb3cf'; poly(d * 79, -62, d * 77, -106 + k * 14, d * 44, -82);
+  } else if (kind === 'ours') for (const d of [-1, 1]) { ctx.fillStyle = c.fur; disc(d * 74, -76, 33); ctx.fillStyle = c.snout; disc(d * 74, -74, 17); }
+  else for (const d of [-1, 1]) { ctx.fillStyle = c.fur; disc(d * 50, -76, 40); }
+}
+function face(kind, k, t) { // k = panique de 0 à 1 : c'est elle qui prévient le joueur
+  const c = LOOK[kind], frog = kind === 'grenouille', blow = w.phase === 'blow' ? 1 : 0, ey = frog ? -80 : -28, ex = frog ? 50 : 40;
+  ears(kind, c, k);
+  ctx.fillStyle = c.dark; disc(0, 8, 112, 92); ctx.fillStyle = c.fur; disc(0, 0, 110, 90);
+  ctx.fillStyle = c.snout; disc(0, 44, frog ? 88 : 56, 36);
+  ctx.fillStyle = '#ff7fae'; for (const d of [-1, 1]) disc(d * (76 + blow * 6), 22, 17 + blow * 7 + k * 5, 13 + blow * 6 + k * 4); // joues
+  if (!frog) { ctx.fillStyle = INK; disc(0, 14, 12, 8); }
+  if (kind === 'chat') { ctx.strokeStyle = INK; ctx.lineWidth = 3; ctx.beginPath(); for (const d of [-1, 1]) for (const y of [0, 1]) { ctx.moveTo(d * 62, 38 + y * 13); ctx.lineTo(d * 122, 30 + y * 22 - k * 16); } ctx.stroke(); }
+  ctx.strokeStyle = INK; ctx.lineWidth = 7; ctx.lineCap = 'round';
+  for (const d of [-1, 1]) {
+    if (splat > .1) { ctx.beginPath(); for (const q of [-1, 1]) { ctx.moveTo(d * ex - 13, ey - 13 * q); ctx.lineTo(d * ex + 13, ey + 13 * q); } ctx.stroke(); }
+    else if (happy > 0) { ctx.beginPath(); ctx.arc(d * ex, ey + 8, 16, Math.PI * 1.1, Math.PI * 1.9); ctx.stroke(); }
+    else {
+      const R = 21 + k * 13; ctx.fillStyle = '#fff'; disc(d * ex, ey, R); ctx.lineWidth = 4; ctx.beginPath(); ctx.arc(d * ex, ey, R, 0, 7); ctx.stroke();
+      ctx.fillStyle = INK; disc(d * ex, ey + (blow ? 6 : 2) * (1 - k), 12 - k * 7); ctx.lineWidth = 7;
+      if (k > .05) { ctx.beginPath(); ctx.moveTo(d * (ex - 18), ey - R - 16 - k * 6); ctx.lineTo(d * (ex + 18), ey - R - 6 + k * 4); ctx.stroke(); }
+    }
+  }
+  if (k > .25) { ctx.fillStyle = '#4ab8f5'; for (const [d, o] of [[-1, 0], [1, .5]]) { const p = (t / 500 + o) % 1; ctx.globalAlpha = 1 - p; disc(d * (108 + p * 26), -50 + p * 46, 7, 11); } ctx.globalAlpha = 1; }
+  ctx.fillStyle = INK; blow ? disc(0, 44, 17, 14) : (disc(0, 44, 20, happy > 0 ? 13 : 7));
+  if (splat > .1) { ctx.fillStyle = GUM; disc(0, 40, 62, 38); disc(-44, 4, 26, 20); disc(38, -8, 30, 22); disc(66, 46, 20, 26); disc(-66, 50, 22, 17); ctx.fillStyle = '#ff9ccb'; disc(-14, 30, 20, 9); disc(32, -14, 11, 6); }
+}
+
+let last = 0;
+function frame(t) {
+  const dt = Math.min(.04, (t - last) / 1000); last = t;
+  if (state === 'play') for (const e of step(w, dt, finger)) EVENTS[e.type](e);
+  else if (state === 'home') { w.animal = Object.keys(ANIMALS)[Math.floor(t / 2600) % 4]; w.phase = 'blow'; w.limit = 1; w.size = .12 + .38 * (1 - Math.cos(t / 1300 * Math.PI)) / 2; }
+  happy -= dt; pop = Math.min(1, pop + dt * 7);
+  const { W, H, s } = view, k = w.calm ? stress(w) * .9 : stress(w), m = mouth(), blowing = w.phase === 'blow' && state !== 'over';
+
+  if (state === 'play' && blowing && (squeak -= dt) < 0) { tone(180 + w.size * 420 + k * 240, undefined, .06, k > .4 ? 'square' : 'triangle', .07); squeak = .1 - k * .05; }
+
+  ctx.fillStyle = LOOK[w.animal].bg; ctx.fillRect(0, 0, W, H);
+  ctx.fillStyle = '#ffffff2e'; // rayons de foire derrière la tête
+  for (let i = 0; i < 12; i += 1) { const a = i * Math.PI / 6 + (w.calm ? 0 : t / 9000), q = H + W; ctx.beginPath(); ctx.moveTo(m.x, m.y); ctx.lineTo(m.x + Math.cos(a) * q, m.y + Math.sin(a) * q); ctx.lineTo(m.x + Math.cos(a + .26) * q, m.y + Math.sin(a + .26) * q); ctx.fill(); }
+
+  const shake = w.calm ? 0 : k * 5 * s;
+  const z = s * .92 * (.8 + .2 * pop);
+  ctx.save(); ctx.translate(m.x + Math.sin(t / 17) * shake, m.y - 44 * z + Math.cos(t / 13) * shake * .6); ctx.scale(z, z); face(w.animal, k, t); ctx.restore();
+  if (blowing) { const r = radius(w.size); bubble(m.x + Math.sin(t / 17) * shake, m.y + r * .72, r, k, t); }
+  flying = flying.filter(b => { b.t += dt; b.y -= (120 + b.t * 700) * s * dt; b.x += b.side * 160 * s * dt; bubble(b.x, b.y, b.r, .5, t); return b.y > -b.r * 1.2; });
+  effects(dt, 'Jeu', INK);
+
+  $('score').textContent = w.score;
+  $('left').textContent = w.left < 5 && state === 'play' ? w.left.toFixed(1).replace('.', ',') : Math.ceil(w.left);
+  $('left').className = w.left < 3 && state === 'play' ? 'low' : '';
+  requestAnimationFrame(frame);
+}
+function home() {
+  if (state !== 'home') return;
+  const b = best(store);
+  $('msg').textContent = 'Maintiens pour gonfler. Lâche avant qu’il panique trop.' + (b ? ` Ton record : ${b}.` : '');
+}
+options(store, home); home();
+requestAnimationFrame(frame);
+navigator.serviceWorker?.register('../sw.js').catch(() => {});
+</script>
+</body>
+</html>

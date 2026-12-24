@@ -15,3 +15,7 @@ Le deuxième jeu : empiler les étages d'un gâteau, ce qui dépasse est coupé.
 ## Aimant (`aimant/`)
 
 Le troisième jeu : la pêche à l'aimant. Maintenir attire tout, y compris les mines ; lâcher met le butin à l'abri. Moteur dans `aimant/rules.js`, équilibrage vérifié par des robots avec `node aimant/test.mjs`.
+
+## Bulle (`bulle/`) et Range-moi ça (`range/`)
+
+Bulle : 10 secondes pour gonfler des bulles de chewing-gum et lâcher avant qu'elles éclatent. Range-moi ça : glisser chaque objet dans le bon carton, le critère change à chaque pièce rangée. Les deux partagent `commun.js` et `commun.css`. Tests : `node bulle/test.mjs` et `node range/test.mjs`.

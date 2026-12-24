@@ -1,0 +1,258 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Range-moi ça</title>
+<meta name="description" content="Glisse chaque objet dans le bon carton avant que le sol ne déborde. Sans pub.">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#d6c8f7">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="stylesheet" href="../commun.css">
+<style>
+@font-face{font-family:Jeu;src:url(font.woff2) format("woff2");font-display:swap}
+:root{color-scheme:light;--ink:#2b1f4d;--light:#fff;--accent:#6a3fd0}
+body{background:#d6c8f7}
+#panel{inset:calc(17% + env(safe-area-inset-top)) 16px auto}
+h1{font-size:clamp(52px,16.5vw,92px)}
+#mess{display:flex;gap:3px}
+#mess i{width:9px;height:22px;border-radius:4px;background:#fff9}
+#mess i.on{background:var(--ink)}
+#mess.low i.on{background:#e5311d}
+@media (max-height:480px){#panel{top:8px}h1{font-size:36px}}
+</style>
+</head>
+<body>
+<canvas id="c" aria-hidden="true"></canvas>
+<button id="stage" aria-label="Jouer"></button>
+<div id="hud"><div id="score">0</div><div id="mess" role="img" aria-label="Place restante au sol"></div></div>
+<div id="panel">
+  <div aria-live="polite"><h1 id="title">Range-moi ça</h1><p id="msg"></p></div>
+  <div id="opts">
+    <button id="share" hidden>Partager</button>
+    <label><input type="checkbox" id="sound"><span>Son</span></label>
+    <label><input type="checkbox" id="calm"><span>Mode calme</span></label>
+  </div>
+</div>
+
+<script type="module">
+import { world, step, sort, OBJECTS, COLORS, MAX } from './rules.js';
+import { $, SCALE, rnd, storage, options, record, best, audio, tone, buzz, sharing, ctx, view, disc, poly, box, burst, float, clearTexts, effects } from '../commun.js';
+const store = storage('range');
+const INK = '#2b1f4d';
+
+let state = 'home', w = world(), overAt = 0, held = new Map(), leaving = [], bump = [0, 0, 0], open = 0, shake = 0;
+
+// --- géométrie : les objets gardent une place relative (u, v), l'écran peut donc changer de taille
+function layout() {
+  const { W, H, s } = view, pw = Math.min(W, 460 * s), bh = 128 * s, bottom = 14 * s;
+  return { x: (W - pw) / 2, pw, top: 92 * s, bh, by: H - bh - bottom, bw: pw / 3, unit: s * 1.12 };
+}
+function seat(item) { // le coin le plus vide parmi quelques essais
+  let far = -1;
+  for (let i = 0; i < 14; i++) {
+    const u = .1 + Math.random() * .8, v = .06 + Math.random() * .84;
+    const d = Math.min(9, ...w.items.filter(o => o !== item && o.u != null).map(o => Math.hypot(o.u - u, (o.v - v) * 1.2)));
+    if (d > far) { far = d; item.u = u; item.v = v; }
+  }
+  item.a = Math.random() * 1.2 - .6; item.t = 0;
+}
+function pos(item, L = layout()) { return { x: L.x + item.u * L.pw, y: L.top + item.v * (L.by - L.top - 20 * view.s) }; }
+
+function press() {
+  if (state === 'play' || (state === 'over' && performance.now() - overAt < 900)) return;
+  audio();
+  if (state !== 'pause') { w = world(Math.random, $('calm').checked); leaving = []; clearTexts(); announce(); }
+  held.clear(); state = 'play'; $('panel').hidden = true;
+}
+function announce() {
+  open = 0;
+  float(w.by === 'color' ? 'Range par couleur' : 'Range par objet', view.W / 2, view.H * .42, '#fff', 38, 1.5);
+  $('stage').ariaLabel = `Cartons : ${w.boxes.map((b, i) => `${i + 1} ${b}`).join(', ')}. Touches 1, 2, 3 pour ranger l’objet encadré.`;
+}
+
+const EVENTS = {
+  fall(e) { seat(e.item); tone(190 + Math.random() * 40, 120, .05, 'triangle', .08); },
+  right(e) {
+    const p = e.item.drag ?? pos(e.item), L = layout();
+    leaving.push({ ...e.item, x: p.x, y: p.y, tx: L.x + (e.box + .5) * L.bw, ty: L.by + 20 * view.s, box: e.box, t: 0 });
+    float('+' + e.points, L.x + (e.box + .5) * L.bw, L.by - 14 * view.s, '#fff', 26, .7);
+    tone(330 * 2 ** (SCALE[Math.min(w.combo, 11) - 1] / 12)); buzz(10);
+  },
+  wrong(e) { const it = e.item; it.drag = null; it.no = .4; tone(170, 110, .16, 'square', .12); buzz([25, 25, 25]); },
+  room(e) {
+    const { W, H, s } = view;
+    for (const it of e.left) { const p = it.drag ?? pos(it); leaving.push({ ...it, x: p.x, y: p.y, tx: W / 2, ty: H + 80 * s, box: -1, t: -Math.random() * .25 }); }
+    held.clear(); bump = [0, 0, 0];
+    burst(W / 2, H * .6, Object.values(COLORS), 30, 300);
+    announce(); float(`Rangé ! +${e.bonus}`, W / 2, H * .42 - 56 * s, '#ffc62e', 44, 1.5);
+    [0, 4, 7, 12].forEach((n, i) => setTimeout(tone, i * 70, 440 * 2 ** (n / 12))); buzz([15, 30, 15, 30, 30]);
+  },
+  over() {
+    state = 'over'; overAt = performance.now(); held.clear(); shake = .4;
+    const r = record(store, w.score);
+    $('title').textContent = w.score;
+    $('msg').textContent = `Ça déborde ! ${r.record ? 'Nouveau record.' : `Ton record : ${r.best}.`} Touche pour rejouer.`;
+    $('panel').hidden = false; clearTexts();
+    sharing(`${w.score} points à Range-moi ça. Tu fais mieux ?`);
+    tone(300, 70, .5, 'sawtooth');
+  },
+};
+const run = list => { for (const e of list) EVENTS[e.type](e); };
+
+// --- entrées : un objet par doigt
+$('stage').addEventListener('pointerdown', e => {
+  if (state !== 'play') return press();
+  const taken = new Set([...held.values()].map(h => h.item)), L = layout();
+  let hit = null, d = 52 * L.unit;
+  for (const it of w.items) { if (it.u == null || taken.has(it)) continue; const p = pos(it, L), q = Math.hypot(p.x - e.clientX, p.y - e.clientY); if (q < d) { d = q; hit = it; } }
+  if (!hit) return;
+  const p = pos(hit, L);
+  hit.drag = p; hit.t = 1;
+  held.set(e.pointerId, { item: hit, dx: p.x - e.clientX, dy: p.y - e.clientY, trail: [[e.clientX, e.clientY, e.timeStamp]] });
+  tone(520, 600, .04, 'triangle', .08);
+});
+addEventListener('pointermove', e => {
+  const h = held.get(e.pointerId); if (!h) return;
+  h.item.drag = { x: e.clientX + h.dx, y: e.clientY + h.dy };
+  h.trail.push([e.clientX, e.clientY, e.timeStamp]); if (h.trail.length > 6) h.trail.shift();
+});
+addEventListener('pointerup', e => {
+  const h = held.get(e.pointerId); if (!h) return;
+  held.delete(e.pointerId);
+  if (!w.items.includes(h.item)) return;
+  // un petit coup de doigt suffit : on prolonge le geste
+  const [x0, y0, t0] = h.trail[0], dt = Math.max(16, e.timeStamp - t0), L = layout(), cx = e.clientX, cy = e.clientY;
+  let vx = (cx - x0) / dt, vy = (cy - y0) / dt;
+  if (e.timeStamp - h.trail.at(-1)[2] > 90) vx = vy = 0; // le doigt s'est arrêté avant de lâcher
+  const p = h.item.drag;
+  let x = p.x, y = p.y;
+  if (y < L.by - 24 * view.s && vy > .35) { const time = Math.min(900, (L.by - y) / vy); x += vx * time; y += vy * time; }
+  if (y >= L.by - 26 * view.s) {
+    const b = Math.max(0, Math.min(2, Math.floor((x - L.x) / L.bw)));
+    run(sort(w, h.item, b));
+  } else { // reposé ailleurs sur le sol
+    h.item.u = Math.max(.08, Math.min(.92, (p.x - L.x) / L.pw)); h.item.v = Math.max(.03, Math.min(.92, (p.y - L.top) / (L.by - L.top - 20 * view.s))); h.item.drag = null;
+  }
+});
+addEventListener('pointercancel', e => { const h = held.get(e.pointerId); if (h) { h.item.drag = null; held.delete(e.pointerId); } });
+let keys = false;
+$('stage').addEventListener('click', e => { if (e.detail === 0) { keys = true; press(); } });
+addEventListener('keydown', e => {
+  if (state !== 'play' || e.repeat || !'123'.includes(e.key)) return;
+  keys = true; if (w.items[0]?.u != null) run(sort(w, w.items[0], e.key - 1));
+});
+addEventListener('contextmenu', e => e.preventDefault());
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden || state !== 'play') return;
+  for (const h of held.values()) h.item.drag = null;
+  held.clear(); state = 'pause';
+  $('title').textContent = 'Pause'; $('msg').textContent = 'Touche pour reprendre.'; $('share').hidden = true; $('panel').hidden = false;
+});
+
+// --- dessin : autocollants à contour épais
+const line = () => { ctx.strokeStyle = INK; ctx.lineWidth = 4; ctx.lineJoin = ctx.lineCap = 'round'; ctx.stroke(); };
+const shape = (c, path) => { ctx.beginPath(); path(); ctx.fillStyle = c; ctx.fill(); line(); };
+const DRAW = {
+  chaussette(c) {
+    shape(c, () => { ctx.moveTo(-14, -28); ctx.lineTo(10, -28); ctx.lineTo(10, 2); ctx.quadraticCurveTo(28, 6, 27, 18); ctx.quadraticCurveTo(25, 28, 10, 27); ctx.lineTo(-2, 26); ctx.quadraticCurveTo(-15, 22, -14, 8); ctx.closePath(); });
+    shape('#fff', () => ctx.roundRect(-17, -31, 30, 12, 4)); shape('#fff', () => { ctx.moveTo(16, 6); ctx.quadraticCurveTo(28, 8, 27, 18); ctx.quadraticCurveTo(25, 28, 12, 27); ctx.quadraticCurveTo(10, 14, 16, 6); });
+  },
+  tasse(c) {
+    ctx.beginPath(); ctx.arc(20, 0, 11, -1.5, 1.5); ctx.strokeStyle = INK; ctx.lineWidth = 12; ctx.stroke(); ctx.strokeStyle = c; ctx.lineWidth = 5; ctx.stroke();
+    shape(c, () => { ctx.moveTo(-22, -20); ctx.lineTo(20, -20); ctx.lineTo(17, 18); ctx.quadraticCurveTo(16, 24, 9, 24); ctx.lineTo(-11, 24); ctx.quadraticCurveTo(-18, 24, -19, 18); ctx.closePath(); });
+    shape('#fff', () => ctx.ellipse(-1, -20, 21, 7, 0, 0, 7)); ctx.fillStyle = '#6b3d22'; disc(-1, -19, 15, 4);
+  },
+  livre(c) {
+    shape('#fff', () => ctx.roundRect(-19, -24, 42, 52, 4)); shape(c, () => ctx.roundRect(-23, -28, 42, 52, 4));
+    ctx.fillStyle = '#0003'; ctx.fillRect(-21, -26, 8, 48); ctx.fillStyle = '#fff'; box(-7, -17, 20, 6, 3); box(-7, -6, 13, 5, 2);
+  },
+  ballon(c) {
+    shape('#fff', () => ctx.arc(0, 0, 27, 0, 7)); ctx.fillStyle = c;
+    for (let i = 0; i < 3; i++) { const a = i * 2.094 - 1.57; ctx.beginPath(); ctx.moveTo(0, 0); ctx.arc(0, 0, 25, a, a + 1.047); ctx.fill(); }
+    shape(c, () => ctx.arc(0, 0, 7, 0, 7)); ctx.beginPath(); ctx.arc(0, 0, 27, 0, 7); line();
+  },
+  crayon(c) {
+    shape('#ffe2bd', () => { ctx.moveTo(-9, 16); ctx.lineTo(0, 36); ctx.lineTo(9, 16); ctx.closePath(); }); shape(c, () => ctx.rect(-9, -24, 18, 40)); shape('#fff', () => ctx.roundRect(-9, -34, 18, 12, 4));
+    ctx.fillStyle = c; poly(-3.5, 29, 0, 36, 3.5, 29); ctx.fillStyle = '#0002'; ctx.fillRect(2, -22, 5, 36);
+  },
+  voiture(c) {
+    shape(c, () => { ctx.moveTo(-31, 12); ctx.lineTo(-31, -2); ctx.quadraticCurveTo(-30, -8, -20, -8); ctx.lineTo(-12, -22); ctx.lineTo(12, -22); ctx.lineTo(20, -8); ctx.quadraticCurveTo(31, -7, 31, 2); ctx.lineTo(31, 12); ctx.closePath(); });
+    ctx.fillStyle = '#d9f2ff'; poly(-13, -8, -8, -17, -1, -17, -1, -8); poly(4, -8, 4, -17, 9, -17, 14, -8);
+    for (const x of [-16, 16]) { ctx.fillStyle = INK; disc(x, 13, 10); ctx.fillStyle = '#fff'; disc(x, 13, 4); }
+  },
+};
+function sprite(object, color, x, y, z, a = 0) { ctx.save(); ctx.translate(x, y); ctx.rotate(a); ctx.scale(z, z); DRAW[object](COLORS[color] ?? color); ctx.restore(); }
+
+function room(t) {
+  const { W, H, s } = view;
+  ctx.fillStyle = '#d6c8f7'; ctx.fillRect(0, 0, W, H);
+  ctx.strokeStyle = '#c4b3ee'; ctx.lineWidth = 3 * s; ctx.beginPath(); // parquet
+  for (let y = 0, r = 0; y < H; y += 46 * s, r++) { ctx.moveTo(0, y); ctx.lineTo(W, y); for (let x = (rnd(r) * 150 - 150) * s; x < W; x += 150 * s) { ctx.moveTo(x, y); ctx.lineTo(x, y + 46 * s); } }
+  ctx.stroke();
+  const cx = W / 2, cy = H * .43, r = Math.min(W * .56, H * .34); // tapis rond
+  ['#8f6fe0', '#f4eeff', '#b79cf2', '#f4eeff'].forEach((c, i) => { ctx.fillStyle = c; disc(cx, cy, r * (1 - i * .1)); });
+}
+function boxes(t) {
+  const L = layout(), { s } = view, home = state === 'home';
+  w.boxes.forEach((b, i) => {
+    const x = L.x + i * L.bw + 7 * s, bw = L.bw - 14 * s, hop = Math.sin(Math.max(0, bump[i]) * Math.PI) * 9 * s, y = L.by - hop + (1 - open) * 170 * s;
+    const over = [...held.values()].some(h => h.item.drag && h.item.drag.y > L.by - 26 * s && Math.floor((h.item.drag.x - L.x) / L.bw) === i);
+    ctx.fillStyle = '#7a4a26'; box(x, y + 6 * s, bw, 40 * s, 6 * s); // intérieur
+    if (home) sprite(OBJECTS[i * 2], w.colors[i], x + bw * .36, y + 2 * s, L.unit * .95, -.25), sprite(OBJECTS[i * 2 + 1], w.colors[(i + 1) % 3], x + bw * .68, y + 8 * s, L.unit * .9, .3);
+    for (const o of leaving) if (o.box === i && o.t > .13) sprite(o.object, o.color, o.tx, y + 26 * s, L.unit * .7, o.a);
+    ctx.fillStyle = over ? '#f0b878' : '#d99a5b'; box(x, y + 28 * s, bw, L.bh - 28 * s, 8 * s);
+    ctx.fillStyle = '#c07f42'; ctx.beginPath(); ctx.moveTo(x, y + 30 * s); ctx.lineTo(x - 7 * s, y + 46 * s); ctx.lineTo(x + bw + 7 * s, y + 46 * s); ctx.lineTo(x + bw, y + 30 * s); ctx.fill(); // rabat
+    const ly = y + 53 * s, lh = L.bh - 62 * s;
+    if (w.by === 'color') {
+      ctx.fillStyle = COLORS[b]; box(x + 9 * s, ly, bw - 18 * s, lh, 8 * s);
+      ctx.fillStyle = b === 'jaune' ? INK : '#fff'; ctx.textAlign = 'center'; ctx.font = `${22 * s}px Jeu`; ctx.fillText(b, x + bw / 2, ly + lh / 2 + 8 * s);
+    } else { ctx.fillStyle = '#fff'; box(x + 9 * s, ly, bw - 18 * s, lh, 8 * s); sprite(b, '#b9aed6', x + bw / 2, ly + lh / 2 - (b === 'crayon' ? 1 : 0) * s, L.unit * .74, b === 'crayon' ? 1.57 : 0); }
+  });
+}
+
+$('mess').innerHTML = '<i></i>'.repeat(MAX);
+let last = 0;
+function frame(t) {
+  const dt = Math.min(.05, (t - last) / 1000); last = t;
+  if (state === 'play') run(step(w, dt));
+  open = Math.min(1, open + dt * 5); bump = bump.map(b => b - dt * 5);
+  const L = layout(), { W, H, s } = view, panel = !$('panel').hidden;
+  ctx.save();
+  if ((shake -= dt) > 0 && !w.calm) ctx.translate((Math.random() - .5) * 24 * shake, (Math.random() - .5) * 24 * shake);
+  room(t);
+  if (!panel) for (const it of w.items) {
+    if (it.u == null || it.drag) continue;
+    it.t = Math.min(1, it.t + dt * 4.5); if (it.no > 0) it.no -= dt;
+    const p = pos(it, L), f = (1 - it.t) ** 2, x = p.x + (it.no > 0 ? Math.sin(it.no * 60) * 9 * s : 0);
+    ctx.fillStyle = '#2b1f4d30'; disc(p.x, p.y + 24 * L.unit, (30 - f * 14) * L.unit, 9 * L.unit);
+    if (keys && it === w.items[0]) { ctx.strokeStyle = INK; ctx.lineWidth = 4 * s; ctx.beginPath(); ctx.arc(p.x, p.y, 44 * L.unit, 0, 7); ctx.stroke(); }
+    sprite(it.object, it.color, x, p.y - f * H * .5, L.unit * (1 + Math.sin(it.t * Math.PI) * .12), it.a + f * 2);
+  }
+  if (!panel) leaving.filter(o => o.box < 0 || o.t <= .13).forEach(draw);
+  boxes(t);
+  leaving = leaving.filter(o => { const b = o.t; o.t += dt; if (o.box >= 0 && b <= .13 && o.t > .13) bump[o.box] = 1; return o.t < (o.box < 0 ? .5 : .2); });
+  for (const h of held.values()) if (h.item.drag) sprite(h.item.object, h.item.color, h.item.drag.x, h.item.drag.y, L.unit * 1.22, h.item.a * .4);
+  effects(dt, 'Jeu', INK);
+  ctx.restore();
+
+  $('score').textContent = w.score;
+  const n = state === 'home' ? 0 : w.items.length;
+  [...$('mess').children].forEach((i, k) => i.className = k < n ? 'on' : '');
+  $('mess').className = n >= MAX - 4 ? 'low' : ''; $('mess').hidden = w.calm || panel;
+  requestAnimationFrame(frame);
+}
+function draw(o) { const k = Math.max(0, Math.min(1, o.t / (o.box < 0 ? .5 : .13))); sprite(o.object, o.color, o.x + (o.tx - o.x) * k, o.y + (o.ty - o.y) * k * k, layout().unit * (1.1 - k * .35), o.a); }
+
+function home() {
+  if (state !== 'home') return;
+  const b = best(store);
+  $('msg').textContent = $('calm').checked ? 'Glisse chaque objet dans son carton. Rien ne presse, ça ne déborde jamais.' : 'Glisse chaque objet dans son carton avant que ça déborde.' + (b ? ` Ton record : ${b}.` : '');
+}
+options(store, home); home();
+requestAnimationFrame(frame);
+navigator.serviceWorker?.register('../sw.js').catch(() => {});
+</script>
+</body>
+</html>
