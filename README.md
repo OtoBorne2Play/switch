@@ -19,3 +19,7 @@ Le troisième jeu : la pêche à l'aimant. Maintenir attire tout, y compris les 
 ## Bulle (`bulle/`) et Range-moi ça (`range/`)
 
 Bulle : 10 secondes pour gonfler des bulles de chewing-gum et lâcher avant qu'elles éclatent. Range-moi ça : glisser chaque objet dans le bon carton, le critère change à chaque pièce rangée. Les deux partagent `commun.js` et `commun.css`. Tests : `node bulle/test.mjs` et `node range/test.mjs`.
+
+## Planque ! (`planque/`)
+
+Stand de tir western : tirer sur les bandits masqués, épargner les civils, se planquer pour esquiver et recharger. Règles dans `planque/rules.js`, équilibrage vérifié par des robots avec `node planque/test.mjs`.
