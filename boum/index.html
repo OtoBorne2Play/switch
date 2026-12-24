@@ -19,13 +19,10 @@ body{background:#ffc21a}
 h1{font-size:clamp(50px,17vw,80px)}#panel p{font-size:16px;line-height:1.4;margin:10px auto 14px}
 #panel b{display:block;margin:0 0 14px;padding:14px;border-radius:10px;background:var(--accent);color:#fff;font-weight:400;font-size:20px}
 #opts span,#share{font-size:15px}#opts span{background:#2a14201c}#opts #share{background:var(--ink)}
-/* le détonateur : une caisse et sa poignée, qui s'enfonce */
-#boom{--w:min(100vw - 24px,420px);position:fixed;z-index:1;left:calc(50% - var(--w)/2 + 88px);width:calc(var(--w) - 88px);bottom:calc(12px + env(safe-area-inset-bottom));height:74px;padding:0 6px;border:0;border-radius:12px;background:#6d4a3f;color:#ffe9c4;font-size:21px;line-height:1.05;touch-action:manipulation;cursor:pointer}
-#boom::before,#boom::after{content:"";position:absolute;z-index:-1;left:50%;transform:translateX(-50%);background:var(--ink);transition:translate .08s}
-#boom::before{top:-25px;width:min(62%,150px);height:14px;border-radius:7px}#boom::after{top:-20px;width:12px;height:24px}
+/* le détonateur : il s'enfonce, et ne dépasse jamais sur le plateau */
+#boom{--w:min(100vw - 24px,420px);position:fixed;z-index:1;left:calc(50% - var(--w)/2 + 88px);width:calc(var(--w) - 88px);bottom:calc(12px + env(safe-area-inset-bottom));height:74px;padding:0 6px;border:0;border-radius:12px;box-shadow:0 6px var(--ink);background:#6d4a3f;color:#ffe9c4;font-size:21px;line-height:1.05;touch-action:manipulation;cursor:pointer}
 #boom small{display:block;margin-top:6px;font-size:12px}
-#boom.hot{background:var(--accent);color:#fff}#boom.hot::before,#boom.hot::after{background:var(--ink)}
-#boom:active::before,#boom:active::after{translate:0 15px}#boom:focus-visible{outline:4px solid var(--ink);outline-offset:3px}
+#boom.hot{background:var(--accent);color:#fff}#boom:active{translate:0 5px;box-shadow:none}#boom:focus-visible{outline:4px solid var(--ink);outline-offset:3px}
 @media (max-width:360px){#boom{font-size:17px}#boom small{font-size:11px}#hud{font-size:23px}}
 @media (max-height:480px){#boom{left:auto;right:16px;width:200px}#panel{padding:10px 16px;bottom:8px}h1{font-size:36px}#panel p{font-size:14px;margin:4px auto 8px}#panel b{padding:8px;margin-bottom:8px;font-size:16px}}
 </style>
@@ -53,9 +50,12 @@ const store = storage('boum'), INK = '#2a1420', FIRE = ['#fff4d6', '#ffd23f', '#
 const WALL = [null, ['#4fb3e8', '#2f8cc4'], ['#7fce5a', '#58a637'], ['#f4a9c4', '#dc7fa2'], ['#f5e3b8', '#d9c186'], ['#a78bea', '#8263cf'], ['#3fc6b0', '#23a08b'], ['#f3f0ea', '#cfc8bd'], ['#6f86d6', '#4e64b4'], ['#c8d94a', '#a3b52b'], ['#e7a463', '#c98141']];
 
 let state = 'home', paused = false, w = world(), endAt = -1e3, shake = 0, flash = 0, grab = null, fall = null, smoke = [], rings = [], joy = 0, tick = 0, heat = 0, bump = 0;
+let room = { top: 72, foot: 104 }; // place prise en haut et en bas, encoche et barre du téléphone comprises
+const measure = () => { if (!$('boom').hidden) room = { top: 58 + $('hud').offsetTop, foot: view.H - $('boom').offsetTop + 16 }; };
+addEventListener('resize', measure);
 const plan = () => { // tout tient à l'écran : plateau au centre, détonateur dessous (ou à droite si le téléphone est couché)
-  const { W, H } = view, low = H <= 480, top = low ? 14 : 72, foot = low ? 14 : 124, c = Math.floor(Math.min((W - 28) / C, (H - top - foot) / R)), x = (W - c * C) / 2;
-  return { c, x, y: top + (H - top - foot - c * R) / 2, low, man: low ? [Math.max(60, x - 70), H - 4] : [W / 2 - Math.min(W - 24, 420) / 2 + 42, H - 10] };
+  const { W, H } = view, low = H <= 480, top = low ? 14 : room.top, foot = low ? 14 : room.foot, c = Math.floor(Math.min((W - 28) / C, (H - top - foot) / R)), x = (W - c * C) / 2;
+  return { c, x, y: top + (H - top - foot - c * R) / 2, low, man: low ? [Math.max(60, x - 70), H - 4] : [W / 2 - Math.min(W - 24, 420) / 2 + 42, H - room.foot + 92] };
 };
 function label() {
   const n = w.pot, b = $('boom'); b.className = n ? 'hot' : '';
@@ -63,7 +63,7 @@ function label() {
 }
 function start() {
   if (performance.now() - endAt < 700) return;
-  audio(); w = world(); state = 'play'; paused = false; grab = fall = null; smoke = []; rings = []; clearTexts(); tick = joy = 0; $('panel').hidden = true; $('hud').hidden = $('boom').hidden = false; label();
+  audio(); w = world(); state = 'play'; paused = false; grab = fall = null; smoke = []; rings = []; clearTexts(); tick = joy = 0; $('panel').hidden = true; $('hud').hidden = $('boom').hidden = false; label(); measure();
 }
 addEventListener('restart', () => { endAt = -1e3; state = 'home'; start(); }); // bouton de maison.js
 function run(list) {
@@ -167,9 +167,9 @@ function frame(t) {
   if (state === 'over') { ctx.fillStyle = '#2a1420a0'; ctx.fillRect(p.x, p.y, c * C, c * R); } ctx.restore();
   rings = rings.filter(r => { r.t += dt * 2.4; ctx.strokeStyle = '#fff4d6'; ctx.globalAlpha = Math.max(0, 1 - r.t); ctx.lineWidth = 22 * (1 - r.t) + 1; ctx.beginPath(); ctx.ellipse(W / 2, r.y, c * (2 + r.n) * (.4 + r.t * 1.6), c * (1 + r.n * .7) * (.4 + r.t * 1.6), 0, 0, 7); ctx.stroke(); return r.t < 1; });
   smoke = smoke.filter(q => { q.t += dt; q.x += q.vx * dt; q.y += q.vy * dt; q.vx *= .96; ctx.globalAlpha = Math.max(0, .85 - q.t); ctx.fillStyle = q.t < .12 ? '#ffd23f' : q.t < .25 ? '#ff8a1f' : '#f3dcb0'; disc(q.x, q.y, q.r * (.6 + q.t * 1.3)); return q.t < .85; }); ctx.globalAlpha = 1;
-  if (state !== 'home') worker(...p.man, p.low ? .8 : .95, state === 'over' ? 'suie' : joy ? 'joie' : w.pot >= 4 || danger ? 'peur' : 'ok', t);
+  if (state !== 'home') worker(...p.man, .8, state === 'over' ? 'suie' : joy ? 'joie' : w.pot >= 4 || danger ? 'peur' : 'ok', t);
   ctx.restore();
-  if (state === 'play') { const n = w.next.cells, k = 15, x0 = W - 20 - k * (Math.max(...n.map(q => q[0])) + 1); for (const [x, y] of n) flat(x0 + x * k, 20 + y * k, k, w.next.k, 0); }
+  if (state === 'play') { const n = w.next.cells, k = 15, x0 = W - 20 - k * (Math.max(...n.map(q => q[0])) + 1); for (const [x, y] of n) flat(x0 + x * k, room.top - 52 + y * k, k, w.next.k, 0); }
   effects(dt, 'Jeu', INK);
   if (flash) { ctx.fillStyle = `rgba(255,244,214,${flash})`; ctx.fillRect(0, 0, W, H); }
   requestAnimationFrame(frame);
