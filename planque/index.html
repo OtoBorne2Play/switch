@@ -39,7 +39,7 @@ h1{font-size:clamp(44px,14vw,64px);line-height:1}
 
 <script type="module">
 import { world, step, shoot, isBandit, multiplier, BULLETS, LIVES, BANDITS } from './rules.js';
-import { $, SCALE, rnd, storage, options, record, best, audio, audible, tone, buzz, sharing, ctx, view, disc, poly, box, burst, float, clearTexts, effects } from '../commun.js';
+import { $, SCALE, rnd, storage, options, record, best, audio, tone, bang, buzz, sharing, ctx, view, disc, poly, box, burst, float, clearTexts, effects } from '../commun.js';
 const store = storage('planque');
 const INK = '#3a1a12', RED = '#c22f1f';
 
@@ -58,17 +58,6 @@ const say = (text, x, y, color = '#fff4d9', px = 26, life = 1) => float(text, ..
 let state = 'home', w = world(), overAt = 0, coverId = null, keyCover = false, crouch = 0;
 let gone = [], holes = [], flash = null, hurt = 0, shake = 0, tick = 0;
 const demo = () => { w.actors = [['bandit', 0], ['civil', 2, 'mamie'], ['civil', 4, 'vache'], ['rapide', 3], ['civil', 5, 'cuisinier'], ['costaud', 1]].map(([kind, slot, look], id) => ({ id, kind, slot, look: look ?? kind, t: .5, aim: 9, hp: 1 })); };
-
-let noise;
-function bang(len = .16, vol = .4, cut = 2600) { // un vrai « pan » : du bruit filtré
-  if (!audible()) return;
-  const ac = audio();
-  if (!noise) { noise = ac.createBuffer(1, ac.sampleRate * .5, ac.sampleRate); const d = noise.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; }
-  const n = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain(), t = ac.currentTime;
-  n.buffer = noise; f.type = 'lowpass'; f.frequency.setValueAtTime(cut, t); f.frequency.exponentialRampToValueAtTime(200, t + len);
-  g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(.001, t + len);
-  n.connect(f).connect(g).connect(ac.destination); n.start(t); n.stop(t + len);
-}
 
 function start() {
   if (state === 'over' && performance.now() - overAt < 900) return;
@@ -109,7 +98,7 @@ const EVENTS = {
     state = 'over'; overAt = performance.now(); coverId = null; keyCover = false; clearTexts();
     const r = record(store, w.score), why = { touché: 'Les bandits t’ont eu.', civil: 'Trop de civils touchés.', temps: 'Temps écoulé.' }[w.over];
     $('title').textContent = w.score;
-    $('msg').textContent = `${why} Vague ${w.wave}. ${r.record ? 'Nouveau record !' : `Ton record : ${r.best}.`} Touche la rue pour rejouer.`;
+    $('msg').textContent = `${why} Vague ${w.wave}. ${r.record ? 'Nouveau record !' : `Ton record : ${r.best}.`} Touche la rue pour rejouer.`;
     $('panel').hidden = false;
     sharing(`${w.score} points et vague ${w.wave} à Planque ! Tu fais mieux ?`);
     tone(300, 80, .6);

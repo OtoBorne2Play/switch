@@ -37,6 +37,15 @@ export function tone(freq, to = freq, len = .12, type = 'triangle', vol = .2) {
   v.gain.setValueAtTime(vol, t); v.gain.exponentialRampToValueAtTime(.001, t + len);
   o.connect(v).connect(ac.destination); o.start(t); o.stop(t + len);
 }
+let noise;
+export function bang(len = .16, vol = .4, cut = 2600) { // un vrai « pan » : du bruit filtré
+  if (!audible()) return;
+  if (!noise) { noise = ac.createBuffer(1, ac.sampleRate * .5, ac.sampleRate); const d = noise.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; }
+  const n = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain(), t = ac.currentTime;
+  n.buffer = noise; f.type = 'lowpass'; f.frequency.setValueAtTime(cut, t); f.frequency.exponentialRampToValueAtTime(200, t + len);
+  g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(.001, t + len);
+  n.connect(f).connect(g).connect(ac.destination); n.start(t); n.stop(t + len);
+}
 export const buzz = p => { if (!$('calm').checked) navigator.vibrate?.(p); };
 
 export function sharing(text) {

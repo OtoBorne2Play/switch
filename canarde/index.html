@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Canarde !</title>
+<meta name="description" content="Stand de tir de fête foraine : lis la commande, touche la bonne cible qui défile. Sans pub.">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#b3213d">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="stylesheet" href="../commun.css">
+<style>
+@font-face{font-family:Jeu;src:url(font.woff2) format("woff2");font-display:swap}
+:root{color-scheme:light;--ink:#2a1433;--light:#fff3d6;--accent:#b3213d}
+body{background:#b3213d}
+#stage{cursor:crosshair}
+#hud{font-size:40px;color:var(--light)}
+#left.low{color:#ffd84a}
+#panel{inset:auto 0 calc(20px + env(safe-area-inset-bottom));margin:auto;width:min(92vw,400px);padding:16px 16px 18px;background:var(--light);border-radius:18px;box-shadow:0 0 0 5px var(--ink)}
+h1{font-size:clamp(56px,18vw,84px)}
+#opts span{background:#2a14331f}
+@media (max-height:480px){#panel{padding:8px 16px;bottom:8px}h1{font-size:38px}#hud{top:4px;font-size:26px}}
+</style>
+</head>
+<body>
+<canvas id="c" aria-hidden="true"></canvas>
+<button id="stage" aria-label="Jouer"></button>
+<div id="hud"><div id="score">0</div><div id="left" aria-hidden="true">30</div></div>
+<div id="order" aria-live="assertive" style="position:fixed;opacity:0;pointer-events:none"></div>
+<div id="panel">
+  <div aria-live="polite"><h1 id="title">Canarde !</h1><p id="msg"></p></div>
+  <div id="opts">
+    <button id="share" hidden>Partager</button>
+    <label><input type="checkbox" id="sound"><span>Son</span></label>
+    <label><input type="checkbox" id="calm"><span>Mode calme</span></label>
+  </div>
+</div>
+
+<script type="module">
+import { world, step, shoot, multiplier, COLORS, ROWS, EDGE, PENALTY } from './rules.js';
+import { $, SCALE, storage, options, record, best, audio, tone, bang, buzz, sharing, ctx, view, disc, poly, box, burst, float, clearTexts, effects } from '../commun.js';
+const store = storage('canarde');
+const INK = '#2a1433', CREAM = '#fff3d6', RED = '#d92f4b', GOLD = '#ffc928';
+
+// --- scène : repère de 360 × 640 posé en bas de l'écran, x = 0 au milieu
+const LINES = [{ y: 292, z: .86 }, { y: 400, z: .98 }, { y: 514, z: 1.1 }];
+const origin = () => ({ x: view.W / 2, y: view.H - 640 * view.s });
+const toScreen = (x, y) => { const o = origin(); return [o.x + x * view.s, o.y + y * view.s]; };
+const say = (text, x, y, color = CREAM, px = 28, life = .9) => float(text, ...toScreen(x, y), color, px, life);
+const bob = (t, time) => Math.sin(time / 260 + t.id * 1.7) * 4;
+
+let state = 'home', w = world(), overAt = 0, fallen = [], stars = [], flash = null, slip = 1, red = 0, tick = 0;
+
+function start() {
+  if (state === 'over' && performance.now() - overAt < 900) return;
+  audio();
+  if (state !== 'pause') { w = world(Math.random, $('calm').checked); fallen = []; stars = []; clearTexts(); ticket(); }
+  state = 'play'; $('panel').hidden = true;
+  $('stage').ariaLabel = 'Touches 1, 2, 3 : tirer au centre de la rangée du haut, du milieu, du bas.';
+}
+function ticket() { slip = 0; $('order').textContent = w.order.text; }
+
+const EVENTS = {
+  shot() { bang(.12, .3); buzz(12); },
+  miss(p) { if (p) { stars.push({ ...p, t: 0 }); burst(...toScreen(p.x, p.y), [CREAM, '#8fa3d8'], 5, 80); } },
+  hit(p, e) { drop(e.target); const [x, y] = at(e.target); burst(...toScreen(x, y - 34), [COLORS[e.target.color][0], CREAM, GOLD], 12, 180); say('+' + e.points, x, y - 70); tone(440 * 2 ** (SCALE[Math.min(w.combo, 11) - 1] / 12), undefined, .15, 'triangle', .25); },
+  wrong(p, e) { drop(e.target); const [x, y] = at(e.target); red = .4; say(`−${PENALTY} s`, x, y - 70, '#ff9b8a', 36); tone(210, 110, .28, 'square', .14); buzz([40, 30, 40]); },
+  gold() { [0, 4, 7].forEach((n, i) => setTimeout(tone, i * 60, 880 * 2 ** (n / 12), undefined, .07, 'triangle', .12)); },
+  golden(p, e) { drop(e.target); const [x, y] = at(e.target); burst(...toScreen(x, y - 34), [GOLD, '#fff'], 30, 260); say('Canard doré ! +4 s', 0, y - 80, GOLD, 34, 1.2); [0, 4, 7, 12].forEach((n, i) => setTimeout(tone, i * 60, 660 * 2 ** (n / 12))); buzz([10, 20, 10, 20, 30]); },
+  order(p, e) { ticket(); say(`+${e.bonus.toFixed(1).replace('.', ',')} s`, 128, 100, GOLD, 26, .8); setTimeout(tone, 90, 660, 990, .16); },
+  over() {
+    state = 'over'; overAt = performance.now(); clearTexts();
+    const r = record(store, w.score);
+    $('title').textContent = w.score;
+    $('msg').textContent = `${w.level} commande${w.level > 1 ? 's' : ''} servie${w.level > 1 ? 's' : ''}. ${r.record ? 'Nouveau record !' : `Ton record : ${r.best}.`} Touche le stand pour rejouer.`;
+    $('panel').hidden = false;
+    sharing(`${w.score} points au stand de tir de Canarde ! Tu fais mieux ?`);
+    tone(420, 90, .6);
+  },
+};
+const at = t => [t.x, LINES[t.row].y];
+const drop = t => fallen.push({ ...t, end: 0 });
+const run = (list, p) => { for (const e of list) EVENTS[e.type](p, e); };
+function fire(p) {
+  let hit = null, d = 1;
+  for (const t of w.targets) { const l = LINES[t.row], q = Math.hypot((p.x - t.x) / (42 * l.z), (p.y - (l.y - 34 * l.z)) / (50 * l.z)); if (q < d) { d = q; hit = t; } }
+  flash = { ...p, t: .09 };
+  const list = shoot(w, hit?.id ?? null);
+  run(list, p);
+  if (w.over || w.time <= 0) run(step(w, 0), p); // une pénalité peut finir la partie
+}
+$('stage').addEventListener('pointerdown', e => {
+  if (state !== 'play') return start();
+  const o = origin(); fire({ x: (e.clientX - o.x) / view.s, y: (e.clientY - o.y) / view.s });
+});
+$('stage').addEventListener('click', e => { if (e.detail === 0 && state !== 'play') start(); });
+let keys = false;
+addEventListener('keydown', e => { if (state === 'play' && !e.repeat && '123'.includes(e.key)) { keys = true; const l = LINES[e.key - 1]; fire({ x: 0, y: l.y - 34 * l.z }); } });
+addEventListener('contextmenu', e => e.preventDefault());
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden || state !== 'play') return;
+  state = 'pause'; $('title').textContent = 'Pause'; $('msg').textContent = 'Touche le stand pour reprendre.'; $('share').hidden = true; $('panel').hidden = false;
+});
+
+// --- animaux en tôle peinte, de profil vers la droite, pieds en (0, 0)
+const path = f => { const p = new Path2D(); f(p); return p; };
+const oval = (p, x, y, rx, ry, a = 0) => { p.moveTo(x + Math.cos(a) * rx, y + Math.sin(a) * rx); p.ellipse(x, y, rx, ry, a, 0, 7); };
+const SHAPES = {
+  canard: path(p => { oval(p, -3, -20, 30, 19); p.moveTo(-31, -12); p.lineTo(-43, -40); p.lineTo(-26, -28); p.closePath(); oval(p, 17, -50, 16, 16); p.moveTo(27, -42); p.lineTo(26, -22); p.lineTo(-2, -24); p.lineTo(3, -46); p.closePath(); }),
+  lapin: path(p => { oval(p, -4, -20, 27, 20); oval(p, -31, -22, 8, 8); oval(p, 18, -40, 16, 15); oval(p, 9, -68, 6, 19, -.25); oval(p, 21, -69, 6, 19, .1); oval(p, 14, -4, 11, 6); oval(p, -14, -4, 14, 6); }),
+  cochon: path(p => { oval(p, -4, -27, 33, 21); oval(p, 23, -36, 17, 16); p.roundRect(34, -40, 12, 15, 5); p.moveTo(9, -48); p.lineTo(12, -64); p.lineTo(24, -51); p.closePath(); for (const x of [-26, -12, 4, 17]) p.roundRect(x, -14, 10, 14, 3); }),
+};
+const HEAD = { canard: [17, -50, 14], lapin: [18, -40, 15], cochon: [22, -37, 16] };
+function animal(kind, color, extra, x, y, zx, zy, plain) {
+  ctx.save(); ctx.translate(x, y); ctx.scale(zx, zy); ctx.lineJoin = 'round';
+  const s = SHAPES[kind], [hx, hy, hr] = HEAD[kind];
+  ctx.strokeStyle = INK; ctx.lineWidth = 11; ctx.stroke(s); ctx.strokeStyle = plain ? '#b9a98c' : CREAM; ctx.lineWidth = 6; ctx.stroke(s);
+  ctx.fillStyle = color; ctx.fill(s);
+  ctx.fillStyle = '#2a143326';
+  if (kind === 'canard') { disc(-8, -21, 17, 10); ctx.fillStyle = plain ? '#b9a98c' : '#ff8a1f'; poly(30, -56, 46, -48, 30, -42); }
+  if (kind === 'lapin') { disc(-10, -14, 15, 12); ctx.fillStyle = '#ff9fb2'; disc(32, -39, 3.5); }
+  if (kind === 'cochon') { disc(-8, -21, 20, 12); ctx.fillStyle = INK; disc(41, -36, 1.7, 2.6); disc(41, -29, 1.7, 2.6); ctx.beginPath(); ctx.arc(-41, -34, 5, 0, 5); ctx.strokeStyle = INK; ctx.lineWidth = 3; ctx.stroke(); }
+  if (extra === 'lunettes') { ctx.fillStyle = INK; box(hx - 14, hy - 8, 27, 4, 2); ctx.beginPath(); ctx.arc(hx - 4, hy - 5, 8, 0, Math.PI); ctx.fill(); ctx.beginPath(); ctx.arc(hx + 9, hy - 5, 7, 0, Math.PI); ctx.fill(); ctx.fillStyle = '#fff'; disc(hx - 6, hy - 2, 2); disc(hx + 7, hy - 2, 1.8); }
+  else { ctx.fillStyle = '#fff'; disc(hx + 4, hy - 4, 5); ctx.fillStyle = INK; disc(hx + 5, hy - 4, 3); }
+  if (extra === 'chapeau') { ctx.save(); ctx.translate(hx - 1, hy - hr + 2); ctx.rotate(-.12); ctx.fillStyle = CREAM; box(-22, -5, 44, 11, 5); box(-14, -29, 28, 28, 5); ctx.fillStyle = INK; box(-20, -3, 40, 7, 3); box(-12, -27, 24, 26, 3); ctx.fillStyle = RED; ctx.fillRect(-12, -10, 24, 6); ctx.restore(); }
+  ctx.restore();
+}
+function target(t, time, tilt = 1) {
+  const l = LINES[t.row], y = l.y + bob(t, time), dir = ROWS[t.row].dir;
+  ctx.fillStyle = '#c98a45'; ctx.fillRect(t.x - 4 * l.z, y - 4, 8 * l.z, 50);
+  if (t.gold) { ctx.save(); ctx.translate(t.x, y - 34); ctx.rotate(time / 500); ctx.fillStyle = '#ffd84a55'; for (let i = 0; i < 8; i++) { ctx.rotate(Math.PI / 4); poly(0, 0, -9, -56, 9, -56); } ctx.restore(); }
+  animal(t.animal, t.gold ? '#ffb300' : COLORS[t.color][0], t.extra, t.x, y, dir * l.z, l.z * tilt);
+}
+
+// --- décor
+function stand(time) {
+  const up = origin().y / view.s + 30, e = view.W / 2 / view.s + 20;
+  ctx.fillStyle = '#26336f'; ctx.fillRect(-e, 60, e * 2, 600); // toile du fond et ses étoiles
+  ctx.fillStyle = '#34448a'; for (let r = 0; r < 6; r++) for (let x = -Math.ceil(e / 60) * 60 + (r % 2) * 30; x < e; x += 60) { ctx.beginPath(); for (let k = 0; k < 10; k++) { const a = k * Math.PI / 5 - 1.57, q = k % 2 ? 4 : 10; ctx.lineTo(x + Math.cos(a) * q, 190 + r * 58 + Math.sin(a) * q); } ctx.fill(); }
+  return { up, e };
+}
+function wave(i, time, e) { // chaque rangée passe derrière une vague en bois
+  const l = LINES[i], c = ['#1b8f9e', '#23a9ae', '#38c3bd'][i], sh = time / 1000 * 14 * ROWS[i].dir * (w.calm ? .4 : 1);
+  ctx.fillStyle = c; ctx.beginPath(); ctx.moveTo(-e, l.y + 70);
+  for (let x = -e; x <= e; x += 6) ctx.lineTo(x, l.y + 6 - Math.abs(Math.sin((x - sh) / 19)) * 13);
+  ctx.lineTo(e, l.y + 130); ctx.lineTo(-e, l.y + 130); ctx.fill();
+  ctx.strokeStyle = '#ffffff70'; ctx.lineWidth = 3; ctx.beginPath(); for (let x = -e; x <= e; x += 6) ctx.lineTo(x, l.y + 11 - Math.abs(Math.sin((x - sh) / 19)) * 13); ctx.stroke();
+}
+function booth(time, up, e) {
+  // côtés du stand, pour les écrans larges
+  if (e > 215) for (const d of [-1, 1]) { ctx.save(); ctx.scale(d, 1); for (let x = 196, i = 0; x < e; x += 28, i++) { ctx.fillStyle = i % 2 ? CREAM : RED; ctx.fillRect(x, 60, 28, 600); } ctx.fillStyle = INK; ctx.fillRect(190, 60, 7, 600); ctx.restore(); }
+  // comptoir
+  ctx.fillStyle = INK; ctx.fillRect(-e, 560, e * 2, 90); ctx.fillStyle = RED; ctx.fillRect(-e, 566, e * 2, 90); ctx.fillStyle = '#ee5a6d'; ctx.fillRect(-e, 566, e * 2, 9);
+  for (let x = -Math.ceil(e / 36) * 36 + 18, i = 0; x < e; x += 36, i++) { const on = w.calm || (Math.floor(time / 350) + i) % 2; ctx.fillStyle = on ? '#fff0a8' : '#c98a45'; disc(x, 606, on ? 8 : 6.5); }
+  // bandeau et store
+  ctx.fillStyle = '#b3213d'; ctx.fillRect(-e, -up, e * 2, up + 62);
+  for (let x = -Math.ceil(e / 40) * 40 - 20, i = Math.ceil(e / 40); x < e; x += 40, i++) { ctx.fillStyle = INK; ctx.beginPath(); ctx.arc(x + 20, 76, 21.5, 0, Math.PI); ctx.fill(); ctx.fillStyle = i % 2 ? CREAM : RED; ctx.fillRect(x, 56, 40, 21); ctx.beginPath(); ctx.arc(x + 20, 76, 20, 0, Math.PI); ctx.fill(); }
+}
+function order() { // l'ardoise de commande : le portrait-robot, le texte, et ce qui reste à abattre
+  const o = w.order, k = 1 - (1 - slip) ** 3, y = 92 - (1 - k) * 60;
+  ctx.save(); ctx.translate(0, y); ctx.rotate((1 - k) * .06);
+  ctx.fillStyle = INK; box(-172, 0, 344, 104, 14); ctx.fillStyle = CREAM; box(-167, 5, 334, 94, 10);
+  ctx.fillStyle = '#f0dcae'; box(-160, 12, 92, 80, 8);
+  const c = o.color ? COLORS[o.color][0] : '#d9c9a8';
+  if (o.animal) animal(o.animal, c, o.extra, -118, 84, .86, .86, !o.color);
+  else if (o.extra) { ctx.save(); ctx.translate(-114, 56); ctx.scale(1.5, 1.5); ctx.fillStyle = INK; if (o.extra === 'chapeau') { box(-24, 8, 48, 8, 4); box(-14, -20, 28, 30, 4); ctx.fillStyle = o.color ? c : RED; ctx.fillRect(-14, 0, 28, 7); } else { box(-24, -8, 48, 5, 2); for (const d of [-12, 12]) { ctx.fillStyle = INK; ctx.beginPath(); ctx.arc(d, -5, 11, 0, Math.PI); ctx.fill(); if (o.color) { ctx.fillStyle = c; ctx.beginPath(); ctx.arc(d, -4, 7, 0, Math.PI); ctx.fill(); } } } ctx.restore(); }
+  else { ctx.fillStyle = INK; disc(-114, 52, 31); ctx.fillStyle = c; disc(-114, 52, 27); ctx.fillStyle = '#0002'; disc(-114, 52, 13); }
+  if (o.not) { ctx.strokeStyle = CREAM; ctx.lineWidth = 13; ctx.beginPath(); ctx.moveTo(-148, 82); ctx.lineTo(-80, 22); ctx.stroke(); ctx.strokeStyle = '#e01b2f'; ctx.lineWidth = 8; ctx.stroke(); }
+  ctx.fillStyle = INK; ctx.textAlign = 'left';
+  // le texte tient toujours : on coupe en lignes, puis on réduit
+  let px = 33, lines;
+  for (; px > 15; px -= 2) { ctx.font = `${px}px Jeu`; lines = ['']; for (const word of o.text.split(' ')) { const q = (lines.at(-1) + ' ' + word).trim(); if (ctx.measureText(q).width < 212) lines[lines.length - 1] = q; else lines.push(word); } if (lines.length < 3 && lines.every(l => ctx.measureText(l).width < 214)) break; }
+  const top = (o.count > 1 ? 40 : 52) - (lines.length - 1) * px * .5;
+  lines.forEach((l, i) => ctx.fillText(l, -56, top + px * .35 + i * px));
+  if (o.count > 1) for (let i = 0; i < o.count; i++) { ctx.fillStyle = INK; disc(-46 + i * 26, 84, 9); ctx.fillStyle = i < o.done ? '#2fae5f' : CREAM; disc(-46 + i * 26, 84, 6); }
+  ctx.restore();
+}
+
+let last = 0;
+function frame(time) {
+  const dt = Math.min(.04, (time - last) / 1000); last = time;
+  if (state === 'play') run(step(w, dt));
+  else if (state === 'home') { w.time = 30; w.golden = 9; step(w, dt); } // vitrine : ça défile, le chrono non
+  slip = Math.min(1, slip + dt * 5); red -= dt;
+  const { W, H, s } = view, o = origin();
+  ctx.save(); ctx.translate(o.x, o.y); ctx.scale(s, s);
+  const { up, e } = stand(time);
+  fallen = fallen.filter(t => (t.end += dt * 3.2) < 1);
+  for (let i = 0; i < 3; i++) {
+    for (const t of fallen) if (t.row === i) target(t, time, Math.cos(t.end * 1.5));
+    for (const t of w.targets) if (t.row === i) target(t, time);
+    wave(i, time, e);
+    if (keys && state === 'play') { const l = LINES[i], y = l.y - 34 * l.z; ctx.strokeStyle = CREAM; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(0, y, 20, 0, 7); ctx.moveTo(-28, y); ctx.lineTo(28, y); ctx.moveTo(0, y - 28); ctx.lineTo(0, y + 28); ctx.stroke(); }
+  }
+  stars = stars.filter(h => { h.t += dt; ctx.globalAlpha = Math.max(0, 1 - h.t); ctx.fillStyle = CREAM; disc(h.x, h.y, 6); ctx.fillStyle = INK; disc(h.x, h.y, 3.5); ctx.globalAlpha = 1; return h.t < 1; });
+  booth(time, up, e);
+  if (state !== 'home') order();
+  if (flash && (flash.t -= dt) > 0) { ctx.fillStyle = '#fff7c9'; ctx.beginPath(); for (let i = 0; i < 16; i++) { const a = i * Math.PI / 8 + time, r = i % 2 ? 8 : 24; ctx.lineTo(flash.x + Math.cos(a) * r, flash.y + Math.sin(a) * r); } ctx.fill(); }
+  if (state === 'play' && multiplier(w.combo) > 1) { ctx.fillStyle = CREAM; ctx.font = '38px Jeu'; ctx.textAlign = 'center'; ctx.strokeStyle = INK; ctx.lineWidth = 8; ctx.lineJoin = 'round'; const m = `Combo ×${multiplier(w.combo)}`; ctx.strokeText(m, 0, 548); ctx.fillText(m, 0, 548); }
+  ctx.restore();
+  if (red > 0) { ctx.fillStyle = `rgba(224,27,47,${red * (w.calm ? .3 : .8)})`; ctx.fillRect(0, 0, W, H); }
+  effects(dt, 'Jeu', INK);
+
+  $('score').textContent = w.score;
+  const urgent = state === 'play' && w.time < 6;
+  $('left').textContent = Math.ceil(w.time); $('left').className = urgent ? 'low' : '';
+  if (urgent && Math.ceil(w.time) !== tick) { tick = Math.ceil(w.time); tone(880, undefined, .06, 'square', .08); }
+  requestAnimationFrame(frame);
+}
+function home() {
+  if (state !== 'home') return;
+  const b = best(store);
+  $('msg').textContent = 'Lis la commande, touche la bonne cible. Se tromper coûte 3 secondes.' + (b ? ` Ton record : ${b}.` : '');
+}
+options(store, home); home();
+requestAnimationFrame(frame);
+navigator.serviceWorker?.register('../sw.js').catch(() => {});
+</script>
+</body>
+</html>

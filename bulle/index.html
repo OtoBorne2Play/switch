@@ -83,7 +83,7 @@ const EVENTS = {
     state = 'over'; overAt = performance.now(); finger = false;
     const r = record(store, w.score);
     $('title').textContent = w.score; $('title').className = 'points';
-    $('msg').textContent = (r.record ? 'Nouveau record !' : `Ton record : ${r.best}.`) + ' Touche pour rejouer.';
+    $('msg').textContent = (r.record ? 'Nouveau record !' : `Ton record : ${r.best}.`) + ' Touche pour rejouer.';
     $('panel').hidden = false;
     sharing(`${w.score} points de chewing-gum à Bulle. Tu fais mieux ?`);
     tone(500, 180, .35);
