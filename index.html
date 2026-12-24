@@ -3,13 +3,14 @@
 <head>
 <meta charset="utf-8">
 <title>Encore une !</title>
-<meta name="description" content="Sept petits jeux qui se lancent en une seconde. Sans pub, sans compte, jouables hors ligne.">
+<meta name="description" content="Huit petits jeux qui se lancent en une seconde. Sans pub, sans compte, jouables hors ligne.">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#ff6251">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-192.png">
 <style>
+@font-face{font-family:ombre;src:url(ombre/font.woff2);font-display:swap}
 @font-face{font-family:switch;src:url(switch/font.woff2);font-display:swap}
 @font-face{font-family:aimant;src:url(aimant/font.woff2);font-display:swap}
 @font-face{font-family:planque;src:url(planque/font.woff2);font-display:swap}
@@ -29,6 +30,7 @@ main>*{display:flex;flex-direction:column;align-items:center;padding:12px 10px 2
 main img,main svg{width:min(78%,230px);height:auto;aspect-ratio:1;transition:scale .15s}
 main>:hover img,main>:hover svg{scale:1.05}main>:active img,main>:active svg{scale:.93}
 main>:focus-visible{outline:5px solid var(--fg,var(--ink));outline-offset:-9px}
+#any{grid-column:1/-1}#any svg{width:130px}
 h2{margin:0;font-weight:400;font-size:clamp(24px,7.4vw,36px);line-height:1.1}
 main p{margin:5px 0 0;font-size:15px;text-wrap:balance}
 main b{margin-top:auto;font-weight:400;font-size:15px}
@@ -39,13 +41,14 @@ footer{padding:20px 20px calc(24px + env(safe-area-inset-bottom));text-align:cen
 </style>
 </head>
 <body>
-<header><h1>Encore une&nbsp;!</h1><p>Sept petits jeux qui se lancent en une seconde.</p></header>
+<header><h1>Encore une&nbsp;!</h1><p>Huit petits jeux qui se lancent en une seconde.</p></header>
 <main id="games"></main>
 <footer>Sans pub, sans compte. Tes records restent sur ton téléphone.</footer>
 <script type="module">
 // dossier, nom, accroche, fond (celui de l'icône), couleur du texte, clé du record si ce n'est pas « best »
 const GAMES = [
   ['switch', 'Switch', 'La règle change tout le temps', '#ffa9c6', '', 'best:libre'],
+  ['ombre', 'Contre mon ombre', 'Elle apprend tes coups', '#ff5a36'],
   ['aimant', 'Aimant', 'Attire tout, sauf la mine', '#1ea0d6'],
   ['planque', 'Planque !', 'Vise les bandits, pas la mamie', '#5cc4c0'],
   ['range', 'Range-moi ça', 'Chaque chose dans son carton', '#b79cf2'],

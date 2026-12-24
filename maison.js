@@ -11,5 +11,5 @@
   const again = document.getElementById('again');
   document.getElementById('quit').onclick = () => location.replace('../');
   again.onclick = () => { dispatchEvent(new Event('restart')); document.querySelector('button#stage')?.focus({ preventScroll: true }); };
-  document.addEventListener('click', e => { if (e.target.closest('#go,button#stage')) again.hidden = false; }); // dès la première partie
+  document.addEventListener('click', e => { if (e.target.closest('#go,#modes button,button#stage')) again.hidden = false; }); // dès la première partie
 }

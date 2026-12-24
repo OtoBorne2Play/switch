@@ -1,6 +1,6 @@
 # Encore une !
 
-Sept petits jeux mobiles, sans pub, sans compte, sans traceur, jouables hors ligne.
+Huit petits jeux mobiles, sans pub, sans compte, sans traceur, jouables hors ligne.
 
 - Jouer en local : `python3 -m http.server`, puis http://localhost:8000
 - Tester les règles d'un jeu : `node <dossier>/test.mjs`
@@ -30,3 +30,7 @@ Stand de tir western : tirer sur les bandits masqués, épargner les civils, on 
 ## Canarde ! (`canarde/`)
 
 Stand de tir de fête foraine : trois rangées de cibles défilent, une commande dit laquelle abattre (« 2 lapins bleus », « 1 canard à lunettes »). Test : `node canarde/test.mjs`.
+
+## Contre mon ombre (`ombre/`)
+
+Combat à un bouton : toucher pour sauter, toucher encore pour foncer, un coup suffit. L'ombre retient les coups gagnants du joueur et les lui ressert. Un coup en pleine tête donne le pied de feu à la manche suivante. Mode deux joueurs sur le même téléphone. Équilibrage vérifié par des robots : `node ombre/test.mjs`.

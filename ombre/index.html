@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Contre mon ombre</title>
+<meta name="description" content="Combat à un bouton : ton ombre apprend tes coups et te les ressert. Seul ou à deux sur le même téléphone. Sans pub.">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#ff5a36">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="stylesheet" href="../commun.css">
+<style>
+@font-face{font-family:Jeu;src:url(font.woff2) format("woff2");font-display:swap}
+:root{color-scheme:light;--ink:#1a1020;--light:#fff6e6;--accent:#e01b2f}
+body{background:#1a1020}
+#panel{inset:auto 0 calc(18px + env(safe-area-inset-bottom));margin:auto;width:min(92vw,400px);padding:16px 16px 18px;background:var(--light);border-radius:18px}
+h1{font-size:clamp(34px,10.5vw,48px);line-height:1.02}
+#panel p{font-size:18px;margin:8px auto 12px}
+#modes{display:grid;gap:10px;margin-bottom:12px;pointer-events:auto}
+#modes button{min-height:54px;border:0;border-radius:14px;background:var(--accent);color:var(--light);font-size:21px;cursor:pointer}
+#modes #two{background:#0d47c4}#modes button:active{translate:0 2px}#modes button:focus-visible{outline:4px solid var(--ink);outline-offset:3px}
+#opts span{background:#1a10201c}#opts #share{background:var(--ink)}
+@media (max-height:480px){#panel{padding:8px 16px;bottom:8px}h1{font-size:28px}#panel p{font-size:15px;margin:2px auto 8px}#modes{grid-template-columns:1fr 1fr;margin-bottom:8px}#modes button{min-height:44px;font-size:14px}}
+</style>
+</head>
+<body>
+<canvas id="c" aria-hidden="true"></canvas>
+<button id="stage" aria-label="Sauter, puis foncer"></button>
+<div id="live" aria-live="polite" style="position:fixed;opacity:0;pointer-events:none"></div>
+<div id="panel">
+  <div aria-live="polite"><h1 id="title">Contre mon ombre</h1><p id="msg"></p></div>
+  <div id="modes"><button id="solo">Combattre mon ombre</button><button id="two">À deux sur ce téléphone</button></div>
+  <div id="opts">
+    <button id="share" hidden>Partager</button>
+    <label><input type="checkbox" id="sound"><span>Son</span></label>
+    <label><input type="checkbox" id="calm"><span>Mode calme</span></label>
+  </div>
+</div>
+
+<script src="../maison.js"></script>
+<script type="module">
+import { duel, step, press, see, memory, learn, shadow } from './rules.js';
+import { $, rnd, storage, options, record, best, audio, tone, bang, buzz, sharing, ctx, view, disc, poly, box } from '../commun.js';
+const store = storage('ombre'), INK = '#1a1020';
+// ciel, soleil, lointain, bande du sol ; un nouveau lieu toutes les quatre victoires
+const PLACES = [['#ff5a36', '#ffd23f', '#d93a2b', 'torii'], ['#1f9e8f', '#fff1b8', '#147a74', 'bambous'], ['#6a4fe0', '#ffb3d1', '#4a34b0', 'toits'], ['#bfe3f5', '#ffffff', '#8cbfdd', 'montagnes'], ['#c2185b', '#ffe066', '#8f1046', 'torii'], ['#2b6be0', '#ffe9a8', '#1c4fb0', 'montagnes']];
+
+let mode = 'home', paused = false, d = duel(), think = shadow(), demo = shadow(), mem = memory(), basic = memory(), hearts = 3, won = 0, round = 0, pts = [0, 0], fire = '', after = 0, note = '', big = '', mine = null, copied = null, theft = 0, shake = 0, dust = [], ghosts = [], quiet = -1e3, looks = {};
+const guard = () => performance.now() - quiet > 600;
+function begin(m) { audio(); mode = m; paused = false; hearts = 3; won = round = 0; pts = [0, 0]; fire = ''; mem = memory(); $('panel').hidden = true; next(); }
+function next() { d = duel(fire); looks = {}; ghosts = []; round++; think = shadow(); mine = copied = null; after = theft = 0; note = big = ''; tone(300, 600, .1); }
+function sound(act, f) { if (act === 'jump') tone(260, 520, .09, 'triangle', .13); if (act === 'kick') { bang(.13, .16, f.fire ? 6000 : 3600); if (f.fire) tone(160, 420, .2, 'sawtooth', .08); } }
+function hit(f) {
+  if (d.over) { if (after > .55) close(); return; }
+  const seen = see(f, f === d.a ? d.b : d.a), idle = f.idle, act = press(f);
+  if (mode === 'solo') { if (act === 'jump') learn(mem, 'waits', { dx: seen.dx, foe: seen.foe, delay: Math.min(1.2, idle), n: round }); if (act === 'kick') mine = { ...seen, n: round }; }
+  sound(act, f);
+}
+function ko(o) {
+  after = 0; shake = 1; bang(.3, .6, 1500); tone(150, 38, .45, 'sine', .4); buzz(o.head ? [30, 40, 70] : 45);
+  const f = o.win === 'a' ? d.b : d.a; for (let i = 0; i < ($('calm').checked ? 6 : 20); i++) dust.push({ x: f.x, y: f.y + (o.head ? 54 : 32), vx: (Math.random() - .5) * 560, vy: Math.random() * 460 - 60, r: 3 + Math.random() * 5, t: 0 });
+  big = o.win === 'both' ? 'Double KO !' : o.head ? 'En pleine tête !' : 'KO !'; fire = o.head && o.win !== 'both' ? o.win : '';
+  if (mode === 'two') { if (o.win !== 'both') pts[o.win === 'a' ? 0 : 1]++; if (fire) note = 'Pied de feu à la prochaine !'; }
+  else if (o.win === 'a') { won++; learn(mem, 'kicks', mine); note = fire ? 'Pied de feu à la prochaine !' : 'Ton ombre a appris ce coup.'; if (won % 4 === 0) note = 'Nouveau lieu !'; }
+  else if (o.win === 'b') { hearts--; note = copied?.n ? copied.n === round ? 'Elle vient de te copier !' : `C’était TON coup de la manche ${copied.n}.` : fire ? 'Elle a le pied de feu…' : ''; }
+  $('live').textContent = `${big} ${note}`;
+}
+function close() {
+  if (mode === 'two' ? Math.max(...pts) < 5 : hearts > 0) return next();
+  if (mode === 'two') { $('title').textContent = pts[0] > pts[1] ? 'Le blanc gagne !' : 'Le bleu gagne !'; $('msg').textContent = `${pts[0]} à ${pts[1]}. Revanche ?`; $('share').hidden = true; }
+  else { const r = record(store, won); $('title').textContent = `${won} victoire${won > 1 ? 's' : ''}`; $('msg').textContent = (r.record ? 'Nouveau record\u00a0! ' : `Ton record : ${r.best}. `) + 'Ton ombre oublie tout, tu repars à neuf.'; sharing(`J'ai battu mon ombre ${won} fois de suite. Et toi, tu te bats contre toi-même ?`); }
+  $('two').textContent = mode === 'two' ? 'Revanche à deux' : 'À deux sur ce téléphone'; $('solo').textContent = mode === 'solo' ? 'Prendre ma revanche' : 'Combattre mon ombre';
+  mode = 'home'; quiet = performance.now(); $('modes').hidden = false; $('panel').hidden = false;
+}
+$('solo').onclick = () => guard() && begin('solo'); $('two').onclick = () => guard() && begin('two');
+function resume() { paused = false; $('panel').hidden = true; $('modes').hidden = false; }
+$('stage').addEventListener('pointerdown', e => { if (paused) return resume(); if (mode !== 'home') hit(mode === 'two' && e.clientX > view.W / 2 ? d.b : d.a); });
+addEventListener('keydown', e => {
+  if (e.repeat || mode === 'home' || e.target.closest?.('#nav,#panel')) return;
+  const a = e.key === ' ' || e.key === 'q' || e.key === 'a', b = mode === 'two' && (e.key === 'p' || e.key === 'Enter'); if (!a && !b) return;
+  e.preventDefault(); if (paused) return resume(); hit(a ? d.a : d.b);
+});
+addEventListener('contextmenu', e => e.preventDefault());
+let lastMode = 'solo';
+addEventListener('restart', () => { begin(mode === 'home' ? lastMode : mode); $('modes').hidden = false; }); // bouton de maison.js
+document.addEventListener('visibilitychange', () => { if (!document.hidden || mode === 'home') return; paused = true; $('title').textContent = 'Pause'; $('msg').textContent = 'Touche l’écran pour reprendre.'; $('share').hidden = $('modes').hidden = true; $('panel').hidden = false; });
+
+// --- combattants : un squelette par posture, on glisse de l'une à l'autre
+//            tête      cou       bassin    main av.  main arr. genou av. pied av.  genou arr. pied arr.
+const POSES = {
+  ground: [[3, 55], [0, 43], [-3, 24], [17, 45], [10, 32], [9, 14], [9, 2], [-11, 14], [-15, 2]],
+  air: [[4, 57], [1, 45], [-3, 27], [18, 54], [-17, 50], [12, 25], [5, 12], [-9, 17], [-19, 11]],
+  kick: [[-19, 55], [-15, 42], [-6, 25], [1, 45], [-31, 49], [5, 14], [17, 3], [3, 27], [-9, 14]],
+  down: [[-6, 56], [0, 44], [0, 26], [-18, 56], [16, 52], [12, 22], [18, 8], [-8, 20], [-14, 6]],
+};
+function bones(id, name, dt, t) {
+  const to = POSES[name], b = looks[id] ??= to.map(p => [...p]), k = 1 - Math.exp(-dt * 30), breath = name === 'ground' ? Math.sin(t / 150) * 1.4 : 0;
+  b.forEach((p, i) => { p[0] += (to[i][0] - p[0]) * k; p[1] += (to[i][1] + (i < 5 ? breath : 0) - p[1]) * k; }); return b.map(([x, y]) => [x, -y]);
+}
+const line = (w, col, ...p) => { ctx.strokeStyle = col; ctx.lineWidth = w; ctx.lineCap = ctx.lineJoin = 'round'; ctx.beginPath(); for (const [x, y] of p) ctx.lineTo(x, y); ctx.stroke(); };
+function man(b, s, t) { // s : tissu, pli, peau, bandeau, contour
+  const [head, neck, hip, h1, h2, k1, f1, k2, f2] = b, mid = (a, c, dx, dy) => [(a[0] + c[0]) / 2 + dx, (a[1] + c[1]) / 2 + dy], e1 = mid(neck, h1, 1, 6), e2 = mid(neck, h2, -1, 6);
+  const wave = Math.sin(t / 80) * 4;
+  const parts = (o, cloth, skin, fold) => {
+    line(9 + o, skin, e2, h2); line(11 + o, cloth, neck, e2); line(13 + o, cloth, hip, k2); line(9 + o, skin, k2, f2); line(12 + o, cloth, hip, mid(k2, f2, 0, 0));
+    line(23 + o, cloth, [neck[0], neck[1] + 5], hip); line(14 + o, cloth, hip, k1); line(9 + o, skin, k1, f1); line(13 + o, cloth, k1, mid(k1, f1, 0, 0)); line(9 + o, skin, f1, [f1[0] + 5, f1[1]]); line(9 + o, skin, f2, [f2[0] + 4, f2[1]]);
+    if (fold) { line(3, fold, [neck[0] - 5, neck[1] + 2], [hip[0] + 5, hip[1] - 6]); line(3, fold, [neck[0] + 7, neck[1] + 2], mid(neck, hip, 1, 2)); line(6, s.band, [hip[0] - 9, hip[1] - 1], [hip[0] + 9, hip[1] - 1]); line(4, s.band, [hip[0] - 6, hip[1]], [hip[0] - 12, hip[1] + 10 + wave / 2]); }
+    line(11 + o, cloth, neck, e1); line(9 + o, skin, e1, h1); ctx.fillStyle = skin; disc(h1[0], h1[1], 5.5 + o / 2); ctx.fillStyle = skin; disc(head[0], head[1], 11.5 + o / 2);
+  };
+  line(8, s.edge, [head[0] - 9, head[1] - 4], [head[0] - 20, head[1] - 3 + wave / 2], [head[0] - 31, head[1] + 1 + wave]);
+  parts(6, s.edge, s.edge); parts(0, s.cloth, s.skin, s.fold);
+  if (s.hair) { ctx.fillStyle = s.hair; ctx.beginPath(); ctx.arc(head[0], head[1], 11.5, Math.PI * .95, Math.PI * 1.95); ctx.fill(); disc(head[0] - 6, head[1] - 11, 4.5); }
+  line(5, s.band, [head[0] - 10, head[1] - 4], [head[0] + 10, head[1] - 4]); line(4.5, s.band, [head[0] - 9, head[1] - 4], [head[0] - 20, head[1] - 3 + wave / 2], [head[0] - 31, head[1] + 1 + wave]);
+  if (s.eye) { ctx.fillStyle = s.eye; poly(head[0] + 1, head[1] - 1, head[0] + 10, head[1] + 1, head[0] + 3, head[1] + 4); } else { ctx.fillStyle = INK; disc(head[0] + 5, head[1] + 2, 1.8, 2.4); }
+}
+const WHITE = { cloth: '#fff', fold: '#cfd3e6', skin: '#f2b98a', hair: '#3b2030', band: '#e01b2f', edge: INK }, BLUE = { cloth: '#2f6bff', fold: '#1c48bd', skin: '#8d5a3c', hair: '#1a1020', band: '#ffd23f', edge: INK };
+const DARK = { cloth: '#241535', fold: '#3d2657', skin: '#241535', band: '#5d3a86', edge: '#0d0716', eye: '#ff3b3b' }, THIEF = { ...DARK, cloth: '#3a1748', band: '#fff', eye: '#fff', edge: '#fff' };
+function fighter(id, f, s, dead, dt, t) {
+  const name = dead ? 'down' : f.mode, b = bones(id, name, dt, t);
+  if (f.mode === 'kick' && !dead) { ghosts.push({ x: f.x, y: f.y, side: f.side, b, t: 0, c: f.fire ? '#ff8a1f' : s.band }); if (f.fire) dust.push({ x: f.x + f.side * 14, y: f.y + 6, vx: -f.vx * .2 + (Math.random() - .5) * 90, vy: 120 + Math.random() * 80, r: 5 + Math.random() * 5, t: .35, c: Math.random() < .5 ? '#ffd23f' : '#ff5a1f' }); }
+  if (id === 'b' && mode !== 'two' && !dead && Math.random() < dt * 30 && !$('calm').checked) dust.push({ x: f.x + (Math.random() - .5) * 26, y: f.y + 20 + Math.random() * 36, vx: -f.side * 20, vy: 160, r: 4 + Math.random() * 4, t: .3, c: '#24153588' });
+  const u = Math.min(1, after * 1.4); ctx.save(); ctx.translate(f.x, -f.y);
+  if (dead) { ctx.translate(-f.side * u * 95, -Math.sin(u * Math.PI) * 95 - 26 * u); ctx.rotate(-f.side * u * 8.2); }
+  ctx.scale(f.side, 1); if (f.fire && !dead && f.mode !== 'kick') { ctx.fillStyle = '#ff8a1f'; disc(9, -5, 10 + Math.sin(t / 50) * 2); ctx.fillStyle = '#ffd23f'; disc(9, -5, 6); } man(b, s, t); ctx.restore();
+}
+function place(p, gy, s, t) { // décor en aplats
+  const { W, H } = view, [sky, sun, far, kind] = p, e = W / 2 / s + 10; ctx.fillStyle = sky; ctx.fillRect(0, 0, W, H);
+  ctx.save(); ctx.translate(W / 2, gy); ctx.scale(s, s); ctx.fillStyle = sun; disc(0, -128, 104); ctx.fillStyle = far;
+  if (kind === 'torii') { for (const x of [-92, 92]) poly(x - 10, 0, x + 10, 0, x + 6, -200, x - 6, -200); ctx.fillRect(-116, -168, 232, 14); poly(-140, -218, 140, -218, 126, -192, -126, -192); for (let x = -e; x < e; x += 46) if (Math.abs(x) > 130) disc(x, 0, 34, 42); }
+  else if (kind === 'bambous') for (let i = 0; i < 26; i++) { const x = -e + i * (e * 2 / 25), k = 7 + rnd(i) * 6, lean = Math.sin(t / 1500 + i) * 3; if (Math.abs(x) < 70 && i % 3) continue; for (let y = 0; y < 420; y += 46) box(x + lean * y / 200 - k / 2, -y - 43, k, 43, 3); poly(x, -150 - rnd(i) * 90, x + 34, -166 - rnd(i) * 90, x + 6, -140 - rnd(i) * 90); }
+  else if (kind === 'toits') for (let x = -Math.ceil(e / 120) * 120; x < e + 60; x += 120) { const h = 46 + rnd(x + 9) * 60; ctx.fillRect(x - 40, -h, 80, h); poly(x - 66, -h, x + 66, -h, x + 34, -h - 30, x - 34, -h - 30); }
+  else { for (const [x, h, w] of [[-150, 130, 130], [120, 170, 160], [-20, 90, 120], [260, 120, 130], [-300, 160, 150]]) poly(x - w, 0, x, -h, x + w, 0); ctx.fillStyle = '#fff'; for (const [x, h, w] of [[-150, 130, 130], [120, 170, 160]]) poly(x - w * .25, -h * .75, x, -h, x + w * .25, -h * .75, x + w * .08, -h * .68, x - w * .05, -h * .77); }
+  ctx.restore();
+}
+const txt = (t, x, y, px, col, max = view.W - 32, edge) => { ctx.font = `${px}px Jeu`; const m = ctx.measureText(t).width; if (m > max) ctx.font = `${px * max / m}px Jeu`; ctx.textAlign = 'center'; if (edge) { ctx.strokeStyle = edge; ctx.lineWidth = 8; ctx.lineJoin = 'round'; ctx.strokeText(t, x, y); } ctx.fillStyle = col; ctx.fillText(t, x, y); };
+
+let last = 0;
+function frame(t) {
+  const real = Math.min(.034, (t - last) / 1000), calm = $('calm').checked; last = t; let dt = paused ? 0 : real * (d.over && after < .22 ? .22 : 1);
+  if (mode !== 'home') lastMode = mode;
+  if (d.over) { after += dt; if (mode === 'home') { if (after > 1) { d = duel(); looks = {}; demo = shadow(); think = shadow(); after = 0; } } else if (after > (note ? 1.4 : 1)) close(); }
+  else if (dt) {
+    if (mode !== 'two') { const r = think(d.b, d.a, mode === 'solo' ? mem : basic, dt); if (r?.act && mode === 'solo') { sound(r.act, d.b); if (r.act === 'kick') { copied = r.from; if (copied.n) { theft = 1; tone(900, 1500, .12, 'sine', .12); } } } }
+    if (mode === 'home') demo(d.a, d.b, basic, dt);
+    const o = step(d, dt); if (o) mode === 'home' ? after = 0 : ko(o);
+    if (d.b.mode !== 'kick' && !d.over) theft = Math.max(0, theft - dt * 3);
+  }
+  shake = Math.max(0, shake - real * 3);
+  const { W, H } = view, low = H <= 480, s = Math.min(W / 372, H / (mode === 'home' ? 560 : 430)), gy = mode === 'home' ? H * (low ? .4 : .39) : H * (low ? .76 : .68), p = PLACES[mode === 'solo' ? Math.floor(won / 4) % PLACES.length : 0];
+  // la caméra plonge sur l'impact
+  const z = d.over && !calm && mode !== 'home' ? 1 + .28 * Math.max(0, 1 - Math.abs(after - .12) * 3.2) : 1, cx = d.over ? (d.a.x + d.b.x) / 2 * s : 0;
+  ctx.save(); ctx.translate(W / 2, gy - 60 * s); ctx.scale(z, z); ctx.translate(-W / 2 - cx * (z - 1), -gy + 60 * s); if (!calm) ctx.translate(Math.sin(t / 14) * shake * 9, 0);
+  place(p, gy, s, t); ctx.fillStyle = INK; ctx.fillRect(-W, gy, W * 3, H);
+  ctx.translate(W / 2, gy); ctx.scale(s, s); ctx.fillStyle = p[0]; ctx.fillRect(-d.wall - 18, 6, d.wall * 2 + 36, 5);
+  if (d.t > 2.5) for (const q of [-1, 1]) { const x = q * (d.wall + 18); ctx.fillStyle = INK; ctx.fillRect(q > 0 ? x : x - 500, -1200, 500, 1202); ctx.fillStyle = p[0]; ctx.fillRect(q > 0 ? x + 8 : x - 13, -1200, 5, 1200); }
+  ghosts = ghosts.filter(g => { g.t += dt * 4; ctx.save(); ctx.globalAlpha = Math.max(0, .4 - g.t * .4); ctx.translate(g.x, -g.y); ctx.scale(g.side, 1); line(16, g.c, g.b[1], g.b[2], g.b[5], g.b[6]); ctx.restore(); return g.t < 1; });
+  const L = d.over?.win, stolen = theft > .3 && copied?.n; fighter('b', d.b, mode === 'two' ? BLUE : stolen ? THIEF : DARK, L && L !== 'b', dt, t); fighter('a', d.a, WHITE, L && L !== 'a', dt, t);
+  if (stolen && !d.over) txt('Ton coup !', d.b.x, -d.b.y - 84, 24, '#fff', 200, INK);
+  dust = dust.filter(q => { q.t += dt; q.x += q.vx * dt; q.y += q.vy * dt; if (!q.c) q.vy -= 900 * dt; ctx.globalAlpha = Math.max(0, 1 - q.t); ctx.fillStyle = q.c ?? '#fff'; disc(q.x, -Math.max(0, q.y), q.r * Math.max(.1, 1 - q.t)); return q.t < 1; }); ctx.globalAlpha = 1; ctx.restore();
+  if (d.over && after < .06 && !calm && mode !== 'home') { ctx.fillStyle = '#ffffffb0'; ctx.fillRect(0, 0, W, H); }
+  if (mode !== 'home') {
+    const top = low ? 40 : 58;
+    if (mode === 'solo') { txt(String(won), W / 2, top, low ? 36 : 52, '#fff', W, INK); for (let i = 0; i < 3; i++) { ctx.fillStyle = INK; disc(W - 74 + i * 24, 33, 10); ctx.fillStyle = i < hearts ? '#fff' : '#0000'; disc(W - 74 + i * 24, 33, 6.5); } }
+    else { txt(pts[0], W / 2 - 44, top, 50, '#fff', W, INK); txt(pts[1], W / 2 + 44, top, 50, '#7fa6ff', W, INK); }
+    const y = gy + (low ? 34 : 64); if (d.over) { txt(big, W / 2, y, low ? 30 : 46, '#ffd23f'); if (note) txt(note, W / 2, y + (low ? 28 : 44), low ? 18 : 24, '#fff'); }
+    else if (round < 3) mode === 'two' ? (txt('Blanc : touche ici', W * .25, y + 10, 20, '#fff', W / 2 - 24), txt('Bleu : touche ici', W * .75, y + 10, 20, '#7fa6ff', W / 2 - 24)) : (txt('Touche : sauter', W / 2, y, 25, '#fff'), txt('Touche encore : foncer', W / 2, y + 34, 25, '#fff'));
+  }
+  requestAnimationFrame(frame);
+}
+function home() {
+  if (mode !== 'home') return;
+  const b = best(store); $('msg').textContent = 'Saute, puis fonce : un seul coup suffit. Mais ton ombre apprend tes coups et te les ressert.' + (b ? ` Ton record : ${b}.` : '');
+}
+options(store, home); home();
+requestAnimationFrame(frame);
+navigator.serviceWorker?.register('../sw.js').catch(() => {});
+</script>
+</body>
+</html>
